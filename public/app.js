@@ -72,6 +72,7 @@ function start(res) {
   for (const p of res.players) if (p.id !== me.id) addOther(p);
   peers = new Peers(socket, me.id, res.iceServers, () => {});
   peers.setMic(micStream);
+  peers.onFail = (id) => { const p = others.get(id); toast(`Couldn't connect audio with ${p ? p.name : 'someone'}: your networks block a direct link`); };
   if (micStream) {
     try {
       const ac = new AudioContext();
@@ -273,14 +274,15 @@ function draw(t) {
   list.push({ p: me, x: me.x, y: me.y, mine: true });
   list.sort((a, b) => a.y - b.y);
   for (const { p, x, y, mine } of list) {
-    const connected = mine || (peers.get(p.id) && peers.get(p.id).pc.connectionState === 'connected');
+    const pst = !mine && peers.get(p.id) && peers.get(p.id).pc.connectionState;
+    const connected = mine || pst === 'connected';
     if (p.level > 0.03 && !p.muted) {
       ctx.strokeStyle = `rgba(47,181,124,${Math.min(1, p.level * 8)})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke();
     }
     drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving);
     ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
-    const label = (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
+    const label = (pst === 'failed' ? '⚠️ ' : pst === 'connecting' || pst === 'new' ? '⏳ ' : '') + (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
     const w = ctx.measureText(label).width + 10;
     ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
     roundRect(ctx, x - w / 2, y - 36, w, 16, 8); ctx.fill();

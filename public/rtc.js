@@ -33,7 +33,11 @@ class Peers {
       this.onChange();
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' && this.myId < id) pc.restartIce();
+      if (pc.connectionState === 'failed') {
+        console.warn('[hovr] audio connection failed with', id);
+        if (this.onFail) this.onFail(id);
+        if (this.myId < id) pc.restartIce();
+      }
       this.onChange();
     };
     pc.onnegotiationneeded = async () => {
