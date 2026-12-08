@@ -49,7 +49,10 @@ echo "GitHub access OK."
 
 echo "== Downloading Hovr =="
 [ -d "$APP/.git" ] || $GIT clone -q "$REPO" "$APP"
-cd "$APP" && $GIT pull -q && $R npm ci --omit=dev --silent
+cd "$APP"
+$GIT pull -q || true
+$R npm ci --omit=dev --no-audit --no-fund
+[ -d "$APP/node_modules/express" ] || { echo "!! npm install failed. Send this to Claude."; exit 1; }
 
 echo "== Settings =="
 IP=$(curl -fsS -4 https://api.ipify.org)
@@ -87,7 +90,7 @@ cd /opt/hovr
 runuser -u hovr -- env HOME=/home/hovr git fetch -q origin main
 [ "$(runuser -u hovr -- env HOME=/home/hovr git rev-parse HEAD)" = "$(runuser -u hovr -- env HOME=/home/hovr git rev-parse origin/main)" ] && exit 0
 runuser -u hovr -- env HOME=/home/hovr git reset -q --hard origin/main
-runuser -u hovr -- env HOME=/home/hovr npm ci --omit=dev --silent
+runuser -u hovr -- env HOME=/home/hovr npm ci --omit=dev --no-audit --no-fund
 systemctl restart hovr
 echo "Hovr updated to $(runuser -u hovr -- env HOME=/home/hovr git rev-parse --short HEAD)"
 UPD
