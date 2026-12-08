@@ -224,7 +224,8 @@ function draw(t) {
     ctx.fillText(r.name.toUpperCase(), (r.x + r.w / 2) * T, (r.y + r.h - 2) * T + 8);
   }
   // rug in the middle
-  ctx.fillStyle = 'rgba(91,141,239,.10)'; roundRect(ctx, 15 * T, 18 * T, 18 * T, 5 * T, 24); ctx.fill();
+  ctx.fillStyle = 'rgba(91,141,239,.10)';
+  for (const g of MAP.rugs) { roundRect(ctx, g.x * T, g.y * T, g.w * T, g.h * T, 24); ctx.fill(); }
 
   // walls + furniture
   for (let y = 0; y < MAP.ROWS; y++) for (let x = 0; x < MAP.COLS; x++) {

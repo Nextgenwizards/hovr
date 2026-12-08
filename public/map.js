@@ -1,27 +1,39 @@
 // Shared map: used by the server (room lookup) and the browser (drawing, collisions).
 (function (root) {
-  const T = 32, COLS = 48, ROWS = 32;
+  const T = 32, COLS = 72, ROWS = 48;
   // Rooms: wall rectangle in tiles, door gap on one side (absolute tile index along that wall).
   const rooms = [
-    { name: 'Meeting Room', x: 0, y: 0, w: 16, h: 12, door: { side: 'bottom', at: 7, len: 3 }, floor: '#ece6f7' },
-    { name: 'Lounge', x: 32, y: 0, w: 16, h: 12, door: { side: 'bottom', at: 38, len: 3 }, floor: '#fbeadc' },
-    { name: 'Focus Room A', x: 0, y: 20, w: 11, h: 12, door: { side: 'top', at: 4, len: 3 }, floor: '#e1f2ea' },
-    { name: 'Focus Room B', x: 37, y: 20, w: 11, h: 12, door: { side: 'top', at: 41, len: 3 }, floor: '#e1f2ea' },
+    { name: 'Meeting Room', x: 0, y: 0, w: 20, h: 14, door: { side: 'bottom', at: 8, len: 3 }, floor: '#ece6f7' },
+    { name: 'Huddle Room', x: 19, y: 0, w: 12, h: 12, door: { side: 'bottom', at: 23, len: 3 }, floor: '#e6eef9' },
+    { name: 'Cafe', x: 40, y: 0, w: 13, h: 12, door: { side: 'bottom', at: 45, len: 3 }, floor: '#fdf3d8' },
+    { name: 'Lounge', x: 52, y: 0, w: 20, h: 14, door: { side: 'bottom', at: 60, len: 3 }, floor: '#fbeadc' },
+    { name: 'Focus Room A', x: 0, y: 36, w: 11, h: 12, door: { side: 'top', at: 4, len: 3 }, floor: '#e1f2ea' },
+    { name: 'Focus Room B', x: 10, y: 36, w: 11, h: 12, door: { side: 'top', at: 14, len: 3 }, floor: '#e1f2ea' },
+    { name: 'Town Hall', x: 24, y: 34, w: 24, h: 14, door: { side: 'top', at: 34, len: 4 }, floor: '#efe9df' },
+    { name: 'Focus Room C', x: 51, y: 36, w: 11, h: 12, door: { side: 'top', at: 55, len: 3 }, floor: '#e1f2ea' },
+    { name: 'Focus Room D', x: 61, y: 36, w: 11, h: 12, door: { side: 'top', at: 65, len: 3 }, floor: '#e1f2ea' },
   ];
+  const rugs = [{ x: 13, y: 15, w: 46, h: 16 }];
   // Solid furniture (tiles).
   const furniture = [
-    { type: 'table', x: 4, y: 4, w: 8, h: 3 },        // meeting table
-    { type: 'sofa', x: 35, y: 2, w: 6, h: 1 },
-    { type: 'sofa', x: 35, y: 7, w: 6, h: 1 },
-    { type: 'table', x: 37, y: 4, w: 2, h: 2 },        // coffee table
-    { type: 'desk', x: 3, y: 26, w: 4, h: 2 },
-    { type: 'desk', x: 40, y: 26, w: 4, h: 2 },
-    { type: 'desk', x: 17, y: 14, w: 5, h: 2 }, { type: 'desk', x: 26, y: 14, w: 5, h: 2 },
-    { type: 'desk', x: 17, y: 25, w: 5, h: 2 }, { type: 'desk', x: 26, y: 25, w: 5, h: 2 },
-    { type: 'plant', x: 13, y: 1, w: 1, h: 1 }, { type: 'plant', x: 46, y: 10, w: 1, h: 1 },
-    { type: 'plant', x: 16, y: 30, w: 1, h: 1 }, { type: 'plant', x: 31, y: 30, w: 1, h: 1 },
-    { type: 'plant', x: 23, y: 1, w: 1, h: 1 }, { type: 'plant', x: 24, y: 1, w: 1, h: 1 },
+    { type: 'table', x: 5, y: 4, w: 10, h: 4 },        // meeting table
+    { type: 'table', x: 22, y: 4, w: 6, h: 3 },        // huddle table
+    { type: 'table', x: 42, y: 3, w: 2, h: 2 }, { type: 'table', x: 47, y: 3, w: 2, h: 2 }, { type: 'table', x: 44, y: 7, w: 2, h: 2 },
+    { type: 'sofa', x: 55, y: 2, w: 7, h: 1 }, { type: 'sofa', x: 55, y: 9, w: 7, h: 1 },
+    { type: 'table', x: 57, y: 5, w: 3, h: 2 },        // coffee table
+    { type: 'sofa', x: 66, y: 3, w: 1, h: 6 },
+    { type: 'sofa', x: 28, y: 44, w: 16, h: 1 },       // town hall benches
+    { type: 'sofa', x: 28, y: 41, w: 16, h: 1 },
+    { type: 'table', x: 32, y: 37, w: 8, h: 2 },       // stage
+    { type: 'desk', x: 3, y: 42, w: 4, h: 2 }, { type: 'desk', x: 13, y: 42, w: 4, h: 2 },
+    { type: 'desk', x: 54, y: 42, w: 4, h: 2 }, { type: 'desk', x: 64, y: 42, w: 4, h: 2 },
+    { type: 'plant', x: 1, y: 15, w: 1, h: 1 }, { type: 'plant', x: 70, y: 15, w: 1, h: 1 },
+    { type: 'plant', x: 22, y: 33, w: 1, h: 1 }, { type: 'plant', x: 49, y: 33, w: 1, h: 1 },
+    { type: 'plant', x: 34, y: 1, w: 1, h: 1 }, { type: 'plant', x: 36, y: 1, w: 1, h: 1 },
+    { type: 'plant', x: 1, y: 34, w: 1, h: 1 }, { type: 'plant', x: 70, y: 34, w: 1, h: 1 },
   ];
+  // Open-plan desks: 3 rows of 5 (two screens each, 30 seats).
+  for (const y of [17, 22, 27]) for (const x of [15, 24, 33, 42, 51]) furniture.push({ type: 'desk', x, y, w: 6, h: 2 });
 
   const grid = [];
   for (let y = 0; y < ROWS; y++) {
@@ -50,7 +62,7 @@
     return -1;
   }
 
-  const MAP = { T, COLS, ROWS, width: COLS * T, height: ROWS * T, rooms, furniture, grid, solidAt, roomAt, spawn: { x: 24 * T, y: 20 * T } };
+  const MAP = { T, COLS, ROWS, width: COLS * T, height: ROWS * T, rooms, rugs, furniture, grid, solidAt, roomAt, spawn: { x: 36 * T, y: 32 * T } };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.MAP = MAP;
 })(this);
