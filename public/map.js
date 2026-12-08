@@ -13,7 +13,6 @@
     { name: 'Focus Room C', x: 51, y: 36, w: 11, h: 12, door: { side: 'top', at: 55, len: 3 }, floor: '#e1f2ea' },
     { name: 'Focus Room D', x: 61, y: 36, w: 11, h: 12, door: { side: 'top', at: 65, len: 3 }, floor: '#e1f2ea' },
   ];
-  const rugs = [{ x: 13, y: 15, w: 46, h: 16 }];
   // Solid furniture (tiles).
   const furniture = [
     { type: 'table', x: 5, y: 4, w: 10, h: 4 },        // meeting table
@@ -32,8 +31,12 @@
     { type: 'plant', x: 34, y: 1, w: 1, h: 1 }, { type: 'plant', x: 36, y: 1, w: 1, h: 1 },
     { type: 'plant', x: 1, y: 34, w: 1, h: 1 }, { type: 'plant', x: 70, y: 34, w: 1, h: 1 },
   ];
-  // Open-plan desks: 3 rows of 5 (two screens each, 30 seats).
-  for (const y of [17, 22, 27]) for (const x of [15, 24, 33, 42, 51]) furniture.push({ type: 'desk', x, y, w: 6, h: 2 });
+  // Personal desk pods: 6 columns x 4 rows = 24. Each pod is 6x4 tiles with a desk along the top.
+  const pods = [];
+  for (const y of [15, 19, 23, 27]) for (const x of [14, 21, 28, 35, 42, 49]) {
+    pods.push({ x, y, w: 6, h: 4 });
+    furniture.push({ type: 'pdesk', x: x + 1, y, w: 4, h: 1 });
+  }
 
   const grid = [];
   for (let y = 0; y < ROWS; y++) {
@@ -62,7 +65,13 @@
     return -1;
   }
 
-  const MAP = { T, COLS, ROWS, width: COLS * T, height: ROWS * T, rooms, rugs, furniture, grid, solidAt, roomAt, spawn: { x: 36 * T, y: 32 * T } };
+  // Index of the desk pod at a pixel position, or -1.
+  function podAt(px, py) {
+    const tx = Math.floor(px / T), ty = Math.floor(py / T);
+    return pods.findIndex((d) => tx >= d.x && tx < d.x + d.w && ty >= d.y && ty < d.y + d.h);
+  }
+
+  const MAP = { T, COLS, ROWS, width: COLS * T, height: ROWS * T, rooms, rugs: [], pods, podAt, furniture, grid, solidAt, roomAt, spawn: { x: 36 * T, y: 32 * T } };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.MAP = MAP;
 })(this);

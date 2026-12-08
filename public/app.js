@@ -1,7 +1,7 @@
 // Hovr client: join screen, movement, drawing, proximity rules, media controls.
-const HEAR = 110;      // start hearing someone on the open floor within this distance (px)
-const DROP = 150;      // hang up once they are further than this
-const FULL = 50;       // full volume within this distance
+const HEAR = 80;       // start hearing someone on the open floor within this distance (px)
+const DROP = 110;      // hang up once they are further than this
+const FULL = 40;       // full volume within this distance
 const SPEED = 300;     // px per second
 const R = 12;          // collision half-size
 
@@ -13,7 +13,7 @@ let socket, peers, me, zoom = 1.6;
 const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
-let lastSent = '', lastRoom = -2, moving = false;
+let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2;
 
 // ---------- join screen ----------
 let pick = { shape: localStorage.hovrShape || 'ball', color: localStorage.hovrColor || COLORS[0] };
@@ -63,7 +63,7 @@ $('joinForm').onsubmit = async (e) => {
   }
 
   socket = io();
-  socket.emit('join', { name, shape: pick.shape, color: pick.color, code: $('code').value }, (res) => {
+  socket.emit('join', { name, shape: pick.shape, color: pick.color, code: $('code').value, desk: Number(localStorage.hovrDesk ?? -1) }, (res) => {
     if (res.error) { $('joinError').textContent = res.error; btn.disabled = false; socket.disconnect(); return; }
     start(res);
   });
@@ -73,6 +73,7 @@ $('joinForm').onsubmit = async (e) => {
 function start(res) {
   me = res.self;
   me.vx = 0; me.vy = 0;
+  desks = res.desks || {};
   for (const p of res.players) if (p.id !== me.id) addOther(p);
   peers = new Peers(socket, me.id, res.iceServers, () => {});
   peers.setMic(micStream);
@@ -101,6 +102,7 @@ function start(res) {
   });
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
   socket.on('wink', showWink);
+  socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('disconnect', () => { toast('Connection lost. Reconnecting…'); });
   socket.io.on('reconnect', () => location.reload());
 
@@ -175,6 +177,8 @@ function step(dt) {
     b.hidden = me.room < 0;
     if (me.room >= 0) b.textContent = `${MAP.rooms[me.room].name}: everyone in here can hear you`;
   }
+  const pod = MAP.podAt(me.x, me.y);
+  if (pod !== lastPod) { lastPod = pod; renderDeskPrompt(pod); }
 }
 
 function tickNetwork() {
@@ -227,6 +231,17 @@ function draw(t) {
   ctx.fillStyle = 'rgba(91,141,239,.10)';
   for (const g of MAP.rugs) { roundRect(ctx, g.x * T, g.y * T, g.w * T, g.h * T, 24); ctx.fill(); }
 
+  // personal desk pods
+  for (let i = 0; i < MAP.pods.length; i++) {
+    const d = MAP.pods[i], o = desks[i], x = d.x * T, y = d.y * T, w = d.w * T, h = d.h * T;
+    ctx.fillStyle = o ? o.color + '22' : 'rgba(0,0,0,.025)';
+    roundRect(ctx, x + 4, y + 2, w - 8, h - 6, 10); ctx.fill();
+    ctx.strokeStyle = o ? o.color + '88' : 'rgba(40,44,70,.12)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
+    ctx.fillStyle = o ? o.color : 'rgba(40,44,70,.3)';
+    ctx.fillText(o ? `${o.name}'s desk` : 'Free desk', x + w / 2, y + h - 12);
+  }
+
   // walls + furniture
   for (let y = 0; y < MAP.ROWS; y++) for (let x = 0; x < MAP.COLS; x++) {
     if (MAP.grid[y][x] === 1) { ctx.fillStyle = '#3a3f5c'; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#4a5072'; ctx.fillRect(x * T, y * T, T, 6); }
@@ -269,6 +284,11 @@ function drawFurniture(f, T) {
   } else if (f.type === 'sofa') {
     ctx.fillStyle = '#c8705a'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 8); ctx.fill();
     ctx.fillStyle = '#e08a72'; roundRect(ctx, x + 6, y + 8, w - 12, h - 14, 5); ctx.fill();
+  } else if (f.type === 'pdesk') {
+    ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 4, w - 4, h - 6, 4); ctx.fill();
+    ctx.fillStyle = '#2f3450'; ctx.fillRect(x + w / 2 - 14, y + 6, 28, 12);
+    ctx.fillStyle = '#56b878'; ctx.beginPath(); ctx.arc(x + 12, y + 14, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#4a5072'; ctx.beginPath(); ctx.arc(x + w / 2, y + h + 12, 7, 0, 7); ctx.fill();
   } else if (f.type === 'desk') {
     ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 4); ctx.fill();
     ctx.fillStyle = '#2f3450';
@@ -409,3 +429,32 @@ function goTo(id) {
   }
   me.x = p.x; me.y = p.y;
 }
+
+// ---------- personal desks ----------
+function myDesk() { return Object.keys(desks).find((k) => desks[k].name === me.name); }
+
+function renderDeskPrompt(pod) {
+  const el = $('deskPrompt'); el.innerHTML = ''; el.hidden = true;
+  if (pod < 0) return;
+  const o = desks[pod], mine = o && o.name === me.name;
+  if (o && !mine) return;
+  const text = document.createElement('span');
+  const b = document.createElement('button');
+  if (mine) {
+    text.textContent = 'Your desk';
+    b.textContent = 'Give it up'; b.className = 'no';
+    b.onclick = () => { socket.emit('desk:release'); localStorage.removeItem('hovrDesk'); };
+  } else {
+    text.textContent = 'Free desk';
+    b.textContent = 'Make this my desk';
+    b.onclick = () => { socket.emit('desk:claim', pod); localStorage.hovrDesk = pod; toast('This is your desk now'); };
+  }
+  el.append(text, b); el.hidden = false;
+}
+
+$('deskBtn').onclick = () => {
+  const k = myDesk();
+  if (k === undefined) return toast('Walk into a free desk and pick "Make this my desk"');
+  const d = MAP.pods[k];
+  me.x = (d.x + d.w / 2) * MAP.T; me.y = (d.y + 2) * MAP.T; me.d = -Math.PI / 2;
+};

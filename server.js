@@ -35,6 +35,16 @@ function iceServers(id) {
 }
 
 const players = new Map(); // socket.id -> player
+const desks = {};           // pod index -> { name, color } (kept until the server restarts)
+
+function claimDesk(p, idx) {
+  if (!Number.isInteger(idx) || idx < 0 || idx >= MAP.pods.length) return false;
+  const cur = desks[idx];
+  if (cur && cur.name !== p.name) return false;
+  for (const k of Object.keys(desks)) if (desks[k].name === p.name) delete desks[k];
+  desks[idx] = { name: p.name, color: p.color };
+  return true;
+}
 let moved = false;
 
 function publicPlayer(p) {
@@ -65,7 +75,9 @@ io.on('connection', (socket) => {
     };
     players.set(socket.id, p);
     socket.join('space');
-    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), iceServers: iceServers(socket.id) });
+    const hadDesk = Object.keys(desks).some((k) => desks[k].name === p.name);
+    if (!hadDesk && claimDesk(p, data.desk)) io.to('space').emit('desks', desks);
+    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, iceServers: iceServers(socket.id) });
     socket.to('space').emit('player:join', publicPlayer(p));
   });
 
@@ -98,6 +110,17 @@ io.on('connection', (socket) => {
     if (now - (lastWink.get(to) || 0) < 10000) return;
     lastWink.set(to, now);
     io.to(to).emit('wink', { from: p.id, name: p.name });
+  });
+
+  socket.on('desk:claim', (idx) => {
+    const p = players.get(socket.id);
+    if (p && claimDesk(p, idx)) io.to('space').emit('desks', desks);
+  });
+  socket.on('desk:release', () => {
+    const p = players.get(socket.id);
+    if (!p) return;
+    for (const k of Object.keys(desks)) if (desks[k].name === p.name) delete desks[k];
+    io.to('space').emit('desks', desks);
   });
 
   socket.on('signal', (msg) => {
