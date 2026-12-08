@@ -5,6 +5,8 @@ set -euo pipefail
 DOMAIN=hovr.nextgenwizards.com
 REPO=git@github.com:Nextgenwizards/hovr.git
 APP=/opt/hovr; DATA=/var/lib/hovr; PORT=3080
+R="runuser -u hovr -- env HOME=/home/hovr"
+trap 'echo "!! Setup stopped at line $LINENO. Send this to Claude."' ERR
 ask() { local a; read -r -p "$1 [y/N] " a < /dev/tty; [[ "$a" =~ ^[Yy] ]]; }
 
 echo "== Checking what already runs on ports 80/443 =="
@@ -32,9 +34,9 @@ fi
 echo "== App user and GitHub access =="
 id hovr >/dev/null 2>&1 || useradd --system --create-home --home-dir /home/hovr --shell /usr/sbin/nologin hovr
 mkdir -p "$APP" "$DATA" /home/hovr/.ssh; chown -R hovr:hovr "$APP" "$DATA" /home/hovr
-[ -f /home/hovr/.ssh/id_ed25519 ] || sudo -u hovr ssh-keygen -q -t ed25519 -N '' -C "hovr@contabo" -f /home/hovr/.ssh/id_ed25519
-sudo -u hovr bash -c 'ssh-keyscan -q github.com >> ~/.ssh/known_hosts 2>/dev/null'
-GIT="sudo -u hovr git"
+ssh-keyscan -q github.com >> /home/hovr/.ssh/known_hosts 2>/dev/null || true; chown hovr:hovr /home/hovr/.ssh/known_hosts
+[ -f /home/hovr/.ssh/id_ed25519 ] || $R ssh-keygen -q -t ed25519 -N '' -C "hovr@contabo" -f /home/hovr/.ssh/id_ed25519
+GIT="$R git"
 if ! $GIT ls-remote "$REPO" >/dev/null 2>&1; then
   echo
   echo ">>> Send this line to Claude in chat (it's a public key, safe to share):"
@@ -47,7 +49,7 @@ echo "GitHub access OK."
 
 echo "== Downloading Hovr =="
 [ -d "$APP/.git" ] || $GIT clone -q "$REPO" "$APP"
-cd "$APP" && $GIT pull -q && sudo -u hovr npm ci --omit=dev --silent
+cd "$APP" && $GIT pull -q && $R npm ci --omit=dev --silent
 
 echo "== Settings =="
 IP=$(curl -fsS -4 https://api.ipify.org)
@@ -82,12 +84,12 @@ cat > /usr/local/bin/hovr-update <<'UPD'
 #!/usr/bin/env bash
 set -e
 cd /opt/hovr
-sudo -u hovr git fetch -q origin main
-[ "$(sudo -u hovr git rev-parse HEAD)" = "$(sudo -u hovr git rev-parse origin/main)" ] && exit 0
-sudo -u hovr git reset -q --hard origin/main
-sudo -u hovr npm ci --omit=dev --silent
+runuser -u hovr -- env HOME=/home/hovr git fetch -q origin main
+[ "$(runuser -u hovr -- env HOME=/home/hovr git rev-parse HEAD)" = "$(runuser -u hovr -- env HOME=/home/hovr git rev-parse origin/main)" ] && exit 0
+runuser -u hovr -- env HOME=/home/hovr git reset -q --hard origin/main
+runuser -u hovr -- env HOME=/home/hovr npm ci --omit=dev --silent
 systemctl restart hovr
-echo "Hovr updated to $(sudo -u hovr git rev-parse --short HEAD)"
+echo "Hovr updated to $(runuser -u hovr -- env HOME=/home/hovr git rev-parse --short HEAD)"
 UPD
 chmod +x /usr/local/bin/hovr-update
 cat > /etc/systemd/system/hovr-update.service <<'U'
