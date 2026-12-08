@@ -13,6 +13,7 @@ let socket, peers, me, zoom = 1.6;
 const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
 let kicked = false;
+const camOff = { x: 0, y: 0 };
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
 let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
 
@@ -254,7 +255,8 @@ function frame(t) {
 function draw(t) {
   const T = MAP.T, s = zoom * devicePixelRatio;
   const vw = canvas.width / s, vh = canvas.height / s;
-  let cx = me.x - vw / 2, cy = me.y - vh / 2;
+  if (moving) { camOff.x *= 0.9; camOff.y *= 0.9; } // drift back to following you once you move
+  let cx = me.x + camOff.x - vw / 2, cy = me.y + camOff.y - vh / 2;
   cx = vw > MAP.width ? (MAP.width - vw) / 2 : Math.max(0, Math.min(MAP.width - vw, cx));
   cy = vh > MAP.height ? (MAP.height - vh) / 2 : Math.max(0, Math.min(MAP.height - vh, cy));
 
@@ -642,5 +644,9 @@ function copyLink(link, email) {
 // ---------- mouse-wheel / trackpad-pinch zoom ----------
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  // Keep the spot under the cursor fixed while zooming.
+  const wx = cam.x + e.clientX / zoom, wy = cam.y + e.clientY / zoom;
   zoom = Math.max(0.6, Math.min(2.5, zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
+  camOff.x = wx - e.clientX / zoom + innerWidth / (2 * zoom) - me.x;
+  camOff.y = wy - e.clientY / zoom + innerHeight / (2 * zoom) - me.y;
 }, { passive: false });
