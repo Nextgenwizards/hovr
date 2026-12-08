@@ -1,0 +1,39 @@
+# Hovr
+
+A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around with WASD or the arrow keys, and talk to whoever is near you. You can share your screen with the people you're talking to.
+
+## How talking works
+- **Open floor:** you hear people inside your dashed circle. They get quieter as they move away, and the call drops when they're out of range.
+- **Rooms** (Meeting Room, Lounge, Focus Room A/B): everyone in the same room hears each other at full volume. Walls block sound, so people outside a room can't hear in, and vice versa.
+- **Screen share:** the 🖥️ button shares your screen with everyone who can hear you. Click a shared screen to see it big.
+- **M** mutes and unmutes you.
+
+Audio and screens go directly between browsers (WebRTC). The server only keeps positions and helps browsers find each other.
+
+## Run locally
+```
+npm install
+npm start
+```
+Open http://localhost:3000 in two browser windows.
+
+## Deploy on Railway
+1. New project, then Deploy from GitHub repo, pick this repo. Railway detects Node and runs `npm start`.
+2. In Settings, Networking, click Generate Domain.
+3. Optional variables (Variables tab):
+
+| Variable | What it does |
+|---|---|
+| `ACCESS_CODE` | If set, people need this code to enter. Recommended. |
+| `MAX_PLAYERS` | Defaults to 50. |
+| `TURN_URLS` | Comma-separated TURN server URLs, e.g. `turn:turn.example.com:3478,turns:turn.example.com:5349` |
+| `TURN_SECRET` | Shared secret for a coturn server using `use-auth-secret` (preferred) |
+| `TURN_USERNAME` / `TURN_CREDENTIAL` | Static TURN login, if you don't use `TURN_SECRET` |
+
+### About TURN
+Without a TURN server, most people connect fine, but people behind strict office or mobile networks may not hear each other. A small coturn server (for example on a Contabo VPS) fixes that. Set `TURN_URLS` and `TURN_SECRET` once it's running.
+
+## Limits
+- Everyone connects to everyone nearby directly, so a single room works best with up to about 8 to 10 people talking.
+- No accounts yet: names are just display names. Use `ACCESS_CODE` to keep strangers out.
+- Desktop browsers only for now (no touch controls). Screen sharing needs Chrome, Edge or Firefox on a computer.

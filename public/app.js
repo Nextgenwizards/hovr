@@ -1,0 +1,373 @@
+// Hovr client: join screen, movement, drawing, proximity rules, media controls.
+const HEAR = 170;      // start hearing someone on the open floor within this distance (px)
+const DROP = 220;      // hang up once they are further than this
+const FULL = 70;       // full volume within this distance
+const SPEED = 190;     // px per second
+const R = 12;          // collision half-size
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+const levelBuf = new Uint8Array(512);
+
+let socket, peers, me, zoom = 1.6;
+const others = new Map();   // id -> player with rx/ry render position
+const keys = new Set();
+let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
+let lastSent = '', lastRoom = -2, moving = false;
+
+// ---------- join screen ----------
+let pick = { shape: localStorage.hovrShape || 'ball', color: localStorage.hovrColor || COLORS[0] };
+$('name').value = localStorage.hovrName || '';
+
+function buildPickers() {
+  const sh = $('shapes'); sh.innerHTML = '';
+  for (const s of AVATARS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = s === pick.shape ? 'on' : '';
+    const c = document.createElement('canvas'); c.width = 60; c.height = 50; c.dataset.shape = s;
+    b.append(c, s[0].toUpperCase() + s.slice(1));
+    b.onclick = () => { pick.shape = s; buildPickers(); };
+    sh.append(b);
+  }
+  const co = $('colors'); co.innerHTML = '';
+  for (const c of COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.style.background = c; b.className = c === pick.color ? 'on' : '';
+    b.onclick = () => { pick.color = c; buildPickers(); };
+    co.append(b);
+  }
+}
+function animatePickers(t) {
+  if ($('join').hidden) return;
+  for (const c of document.querySelectorAll('#shapes canvas')) {
+    const x = c.getContext('2d'); x.clearRect(0, 0, 60, 50);
+    drawAvatar(x, c.dataset.shape, pick.color, 30, 24, 0, t, true);
+  }
+  requestAnimationFrame(animatePickers);
+}
+buildPickers(); requestAnimationFrame(animatePickers);
+fetch('/config').then((r) => r.json()).then((c) => { $('codeRow').hidden = !c.needsCode; });
+
+$('joinForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = e.submitter || $('joinForm').querySelector('button[type=submit]');
+  btn.disabled = true; $('joinError').textContent = '';
+  const name = $('name').value.trim();
+  localStorage.hovrName = name; localStorage.hovrShape = pick.shape; localStorage.hovrColor = pick.color;
+
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    micStream = null;
+    toast('No microphone access, so others won\'t hear you. You can still listen.');
+  }
+
+  socket = io();
+  socket.emit('join', { name, shape: pick.shape, color: pick.color, code: $('code').value }, (res) => {
+    if (res.error) { $('joinError').textContent = res.error; btn.disabled = false; socket.disconnect(); return; }
+    start(res);
+  });
+};
+
+// ---------- office ----------
+function start(res) {
+  me = res.self;
+  me.vx = 0; me.vy = 0;
+  for (const p of res.players) if (p.id !== me.id) addOther(p);
+  peers = new Peers(socket, me.id, res.iceServers, () => {});
+  peers.setMic(micStream);
+  if (micStream) {
+    try {
+      const ac = new AudioContext();
+      micAnalyser = ac.createAnalyser(); micAnalyser.fftSize = 512;
+      ac.createMediaStreamSource(micStream).connect(micAnalyser);
+    } catch (err) { /* ignore */ }
+  } else {
+    muted = true; $('micBtn').classList.add('off');
+    socket.emit('status', { muted: true });
+  }
+
+  socket.on('player:join', (p) => { addOther(p); toast(`${p.name} joined`); });
+  socket.on('player:leave', (id) => { peers.close(id, false); others.delete(id); renderPeople(); });
+  socket.on('player:update', (u) => {
+    const p = u.id === me.id ? me : others.get(u.id);
+    if (p) { p.muted = u.muted; p.sharing = u.sharing; renderPeople(); }
+  });
+  socket.on('positions', (list) => {
+    for (const [id, x, y, d, room] of list) {
+      const p = others.get(id);
+      if (p) { p.x = x; p.y = y; p.d = d; p.room = room; }
+    }
+  });
+  socket.on('signal', ({ from, data }) => peers.handle(from, data));
+  socket.on('disconnect', () => { toast('Connection lost. Reconnecting…'); });
+  socket.io.on('reconnect', () => location.reload());
+
+  $('join').hidden = true; $('game').hidden = false;
+  resize(); renderPeople();
+  setInterval(tickNetwork, 66);
+  setInterval(updateConnections, 300);
+  setInterval(renderShares, 500);
+  requestAnimationFrame(frame);
+}
+
+function addOther(p) { p.rx = p.x; p.ry = p.y; p.level = 0; others.set(p.id, p); renderPeople(); }
+
+// ---------- proximity rules ----------
+// Same room: everyone hears everyone at full volume. Open floor: by distance.
+// Someone in a room and someone outside never hear each other (walls block sound).
+function audibility(p, keepAlive) {
+  if (me.room !== p.room) return 0;
+  if (me.room >= 0) return 1;
+  const d = Math.hypot(me.x - p.x, me.y - p.y);
+  if (d > (keepAlive ? DROP : HEAR)) return 0;
+  return Math.max(0.05, Math.min(1, 1 - (d - FULL) / (DROP - FULL)));
+}
+
+function updateConnections() {
+  for (const p of others.values()) {
+    const connected = peers.has(p.id);
+    const vol = audibility(p, connected);
+    if (me.id < p.id) {           // I decide when this pair connects
+      if (vol > 0 && !connected) peers.open(p.id);
+      else if (vol === 0 && connected) peers.close(p.id, true);
+    }
+    const peer = peers.get(p.id);
+    if (peer) { peer.audioEl.volume = vol; peer.audioEl.muted = !speakerOn; }
+  }
+}
+
+// ---------- movement ----------
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || !me) return;
+  const k = e.key.toLowerCase();
+  if (k === 'm' && !e.repeat) return toggleMic();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { keys.add(k); e.preventDefault(); }
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+
+function blocked(x, y) {
+  const T = MAP.T;
+  return MAP.solidAt(Math.floor((x - R) / T), Math.floor((y - R) / T)) || MAP.solidAt(Math.floor((x + R) / T), Math.floor((y - R) / T)) ||
+         MAP.solidAt(Math.floor((x - R) / T), Math.floor((y + R) / T)) || MAP.solidAt(Math.floor((x + R) / T), Math.floor((y + R) / T));
+}
+
+function step(dt) {
+  let dx = 0, dy = 0;
+  if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) dx += 1;
+  if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+  moving = !!(dx || dy);
+  if (moving) {
+    const len = Math.hypot(dx, dy);
+    me.d = Math.atan2(dy, dx);
+    const nx = me.x + (dx / len) * SPEED * dt, ny = me.y + (dy / len) * SPEED * dt;
+    if (!blocked(nx, me.y)) me.x = nx;
+    if (!blocked(me.x, ny)) me.y = ny;
+  }
+  me.room = MAP.roomAt(me.x, me.y);
+  if (me.room !== lastRoom) {
+    lastRoom = me.room;
+    const b = $('roomBanner');
+    b.hidden = me.room < 0;
+    if (me.room >= 0) b.textContent = `${MAP.rooms[me.room].name}: everyone in here can hear you`;
+  }
+}
+
+function tickNetwork() {
+  const key = `${Math.round(me.x)},${Math.round(me.y)},${me.d.toFixed(2)}`;
+  if (key !== lastSent) { lastSent = key; socket.volatile.emit('move', { x: me.x, y: me.y, d: me.d }); }
+}
+
+// ---------- drawing ----------
+function resize() { canvas.width = innerWidth * devicePixelRatio; canvas.height = innerHeight * devicePixelRatio; }
+addEventListener('resize', resize);
+
+let last = performance.now();
+function frame(t) {
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  step(dt);
+  for (const p of others.values()) {
+    const k = 1 - Math.pow(0.0001, dt);
+    p.rx += (p.x - p.rx) * k; p.ry += (p.y - p.ry) * k;
+    p.moving = Math.hypot(p.x - p.rx, p.y - p.ry) > 1;
+    const peer = peers.get(p.id);
+    p.level = peer ? levelOf(peer.analyser, levelBuf) : 0;
+  }
+  me.level = micStream && !muted ? levelOf(micAnalyser, levelBuf) : 0;
+  draw(t);
+  requestAnimationFrame(frame);
+}
+
+function draw(t) {
+  const T = MAP.T, s = zoom * devicePixelRatio;
+  const vw = canvas.width / s, vh = canvas.height / s;
+  let cx = me.x - vw / 2, cy = me.y - vh / 2;
+  cx = vw > MAP.width ? (MAP.width - vw) / 2 : Math.max(0, Math.min(MAP.width - vw, cx));
+  cy = vh > MAP.height ? (MAP.height - vh) / 2 : Math.max(0, Math.min(MAP.height - vh, cy));
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#1d2030'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
+
+  // floor
+  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, MAP.width, MAP.height);
+  ctx.strokeStyle = 'rgba(0,0,0,.035)'; ctx.lineWidth = 1;
+  for (let x = 0; x <= MAP.COLS; x++) { ctx.beginPath(); ctx.moveTo(x * T, 0); ctx.lineTo(x * T, MAP.height); ctx.stroke(); }
+  for (let y = 0; y <= MAP.ROWS; y++) { ctx.beginPath(); ctx.moveTo(0, y * T); ctx.lineTo(MAP.width, y * T); ctx.stroke(); }
+  for (const r of MAP.rooms) {
+    ctx.fillStyle = r.floor; ctx.fillRect(r.x * T, r.y * T, r.w * T, r.h * T);
+    ctx.fillStyle = 'rgba(40,44,70,.35)'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(r.name.toUpperCase(), (r.x + r.w / 2) * T, (r.y + r.h - 2) * T + 8);
+  }
+  // rug in the middle
+  ctx.fillStyle = 'rgba(91,141,239,.10)'; roundRect(ctx, 15 * T, 18 * T, 18 * T, 5 * T, 24); ctx.fill();
+
+  // walls + furniture
+  for (let y = 0; y < MAP.ROWS; y++) for (let x = 0; x < MAP.COLS; x++) {
+    if (MAP.grid[y][x] === 1) { ctx.fillStyle = '#3a3f5c'; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#4a5072'; ctx.fillRect(x * T, y * T, T, 6); }
+  }
+  for (const f of MAP.furniture) drawFurniture(f, T);
+
+  // my hearing range on the open floor
+  if (me.room < 0) {
+    ctx.strokeStyle = 'rgba(74,91,212,.35)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(me.x, me.y, HEAR, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(74,91,212,.05)'; ctx.fill();
+  }
+
+  // avatars, sorted by y for overlap
+  const list = [...others.values()].map((p) => ({ p, x: p.rx, y: p.ry, mine: false }));
+  list.push({ p: me, x: me.x, y: me.y, mine: true });
+  list.sort((a, b) => a.y - b.y);
+  for (const { p, x, y, mine } of list) {
+    const connected = mine || (peers.get(p.id) && peers.get(p.id).pc.connectionState === 'connected');
+    if (p.level > 0.03 && !p.muted) {
+      ctx.strokeStyle = `rgba(47,181,124,${Math.min(1, p.level * 8)})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke();
+    }
+    drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving);
+    ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
+    const label = (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
+    const w = ctx.measureText(label).width + 10;
+    ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
+    roundRect(ctx, x - w / 2, y - 36, w, 16, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 24);
+  }
+}
+
+function drawFurniture(f, T) {
+  const x = f.x * T, y = f.y * T, w = f.w * T, h = f.h * T;
+  if (f.type === 'plant') {
+    ctx.fillStyle = '#b5835a'; ctx.fillRect(x + 9, y + 18, 14, 12);
+    ctx.fillStyle = '#3c9a5f'; ctx.beginPath(); ctx.arc(x + 16, y + 14, 11, 0, 7); ctx.fill();
+    ctx.fillStyle = '#56b878'; ctx.beginPath(); ctx.arc(x + 12, y + 11, 6, 0, 7); ctx.fill();
+  } else if (f.type === 'sofa') {
+    ctx.fillStyle = '#c8705a'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 8); ctx.fill();
+    ctx.fillStyle = '#e08a72'; roundRect(ctx, x + 6, y + 8, w - 12, h - 14, 5); ctx.fill();
+  } else if (f.type === 'desk') {
+    ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 4); ctx.fill();
+    ctx.fillStyle = '#2f3450';
+    for (let i = 0; i < f.w - 1; i += 2) ctx.fillRect(x + i * T + 14, y + 10, 22, 14);
+  } else {
+    ctx.fillStyle = '#a77b4f'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 10); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; roundRect(ctx, x + 6, y + 6, w - 12, h - 12, 8); ctx.fill();
+  }
+}
+
+// ---------- controls ----------
+function toggleMic() {
+  if (!micStream) return toast('No microphone. Allow it in your browser and rejoin.');
+  muted = !muted;
+  micStream.getAudioTracks().forEach((tr) => (tr.enabled = !muted));
+  $('micBtn').classList.toggle('off', muted);
+  me.muted = muted;
+  socket.emit('status', { muted });
+}
+$('micBtn').onclick = toggleMic;
+
+$('speakerBtn').onclick = () => {
+  speakerOn = !speakerOn;
+  $('speakerBtn').classList.toggle('off', !speakerOn);
+  $('speakerBtn').textContent = speakerOn ? '🔊' : '🔈';
+  updateConnections();
+};
+
+$('screenBtn').onclick = async () => {
+  if (screenStream) return stopShare();
+  if (!navigator.mediaDevices.getDisplayMedia) return toast('Screen sharing isn\'t supported in this browser');
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+  } catch (err) { return; }
+  const tr = screenStream.getVideoTracks()[0];
+  tr.contentHint = 'detail';
+  tr.onended = stopShare;
+  peers.setScreen(screenStream);
+  me.sharing = true;
+  $('screenBtn').classList.add('active');
+  socket.emit('status', { sharing: true });
+  renderShares();
+};
+function stopShare() {
+  if (!screenStream) return;
+  screenStream.getTracks().forEach((tr) => tr.stop());
+  screenStream = null;
+  peers.setScreen(null);
+  me.sharing = false;
+  $('screenBtn').classList.remove('active');
+  socket.emit('status', { sharing: false });
+  renderShares();
+}
+
+$('zoomIn').onclick = () => (zoom = Math.min(2.5, zoom + 0.2));
+$('zoomOut').onclick = () => (zoom = Math.max(0.6, zoom - 0.2));
+$('leaveBtn').onclick = () => { stopShare(); peers.closeAll(); socket.disconnect(); location.reload(); };
+$('peopleBtn').onclick = () => { $('people').hidden = !$('people').hidden; renderPeople(); };
+
+// ---------- screen share tiles ----------
+const tiles = new Map(); // key -> element
+function renderShares() {
+  const want = new Map();
+  if (screenStream) want.set('me', { name: 'You', stream: screenStream });
+  for (const p of others.values()) {
+    const peer = peers.get(p.id);
+    if (p.sharing && peer && peer.video && audibility(p, true) > 0) want.set(p.id, { name: p.name, stream: peer.video });
+  }
+  for (const [k, el] of tiles) if (!want.has(k) || el._stream !== want.get(k).stream) { el.remove(); tiles.delete(k); }
+  for (const [k, v] of want) {
+    if (tiles.has(k)) continue;
+    const el = document.createElement('div'); el.className = 'tile'; el._stream = v.stream;
+    const vid = document.createElement('video'); vid.autoplay = true; vid.muted = true; vid.playsInline = true; vid.srcObject = v.stream;
+    const label = document.createElement('span'); label.textContent = `${v.name}'s screen`.replace("You's", 'Your');
+    el.append(vid, label);
+    el.onclick = () => openStage(v.stream, label.textContent);
+    $('shares').append(el); tiles.set(k, el);
+  }
+  if (!$('stage').hidden && ![...want.values()].some((v) => v.stream === $('stageVideo').srcObject)) closeStage();
+}
+function openStage(stream, name) { $('stageVideo').srcObject = stream; $('stageName').textContent = name; $('stage').hidden = false; }
+function closeStage() { $('stage').hidden = true; $('stageVideo').srcObject = null; }
+$('stageClose').onclick = closeStage;
+
+// ---------- people list + toast ----------
+function renderPeople() {
+  $('count').textContent = others.size + 1;
+  if ($('people').hidden) return;
+  const all = [me, ...others.values()];
+  $('people').innerHTML = '';
+  for (const p of all) {
+    const row = document.createElement('div');
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color;
+    const name = document.createElement('span'); name.textContent = p === me ? `${p.name} (you)` : p.name;
+    const meta = document.createElement('span'); meta.className = 'meta';
+    meta.textContent = (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
+    row.append(dot, name, meta); $('people').append(row);
+  }
+}
+let toastTimer;
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3500);
+}

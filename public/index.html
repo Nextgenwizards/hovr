@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hovr</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Join screen -->
+  <div id="join" class="screen">
+    <form id="joinForm" class="card">
+      <h1>hovr</h1>
+      <p class="sub">Your virtual office. Walk up to someone to talk.</p>
+      <label>Name<input id="name" maxlength="20" autocomplete="nickname" required></label>
+      <div class="label">Pick your avatar</div>
+      <div id="shapes" class="shapes"></div>
+      <div class="label">Colour</div>
+      <div id="colors" class="colors"></div>
+      <label id="codeRow" hidden>Access code<input id="code" type="password" autocomplete="off"></label>
+      <button type="submit" class="primary">Enter the office</button>
+      <p id="joinError" class="error"></p>
+    </form>
+  </div>
+
+  <!-- Office -->
+  <div id="game" hidden>
+    <canvas id="canvas"></canvas>
+    <div id="shares"></div>
+    <div id="roomBanner" hidden></div>
+    <button id="peopleBtn" class="pill">👥 <span id="count">1</span></button>
+    <div id="people" hidden></div>
+    <div id="hint">Move with WASD or arrow keys</div>
+    <div id="bar">
+      <button id="micBtn" title="Mute / unmute (M)">🎙️</button>
+      <button id="screenBtn" title="Share your screen">🖥️</button>
+      <button id="speakerBtn" title="Sound on / off">🔊</button>
+      <span class="sep"></span>
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="zoomIn" title="Zoom in">+</button>
+      <span class="sep"></span>
+      <button id="leaveBtn" title="Leave" class="danger">⏻</button>
+    </div>
+    <div id="toast" hidden></div>
+  </div>
+
+  <!-- Enlarged screen share -->
+  <div id="stage" hidden><video id="stageVideo" autoplay playsinline muted></video><div id="stageName"></div><button id="stageClose">✕</button></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="map.js"></script>
+  <script src="avatars.js"></script>
+  <script src="rtc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

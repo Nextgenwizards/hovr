@@ -1,0 +1,111 @@
+// Hovr server: serves the app, keeps player positions, relays WebRTC signals.
+const express = require('express');
+const http = require('http');
+const crypto = require('crypto');
+const path = require('path');
+const { Server } = require('socket.io');
+const MAP = require('./public/map.js');
+
+const PORT = process.env.PORT || 3000;
+const ACCESS_CODE = process.env.ACCESS_CODE || '';
+const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 50;
+const SHAPES = ['ball', 'car', 'ufo', 'blob'];
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { maxHttpBufferSize: 1e5 });
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/config', (_req, res) => res.json({ needsCode: !!ACCESS_CODE }));
+app.get('/health', (_req, res) => res.send('ok'));
+
+// ICE servers are only handed out after a successful join.
+function iceServers(id) {
+  const list = [{ urls: (process.env.STUN_URLS || 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302').split(',') }];
+  const urls = process.env.TURN_URLS && process.env.TURN_URLS.split(',');
+  if (urls && process.env.TURN_SECRET) {
+    // coturn "use-auth-secret" style temporary credentials, valid 12h
+    const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:${id}`;
+    const credential = crypto.createHmac('sha1', process.env.TURN_SECRET).update(username).digest('base64');
+    list.push({ urls, username, credential });
+  } else if (urls) {
+    list.push({ urls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+  }
+  return list;
+}
+
+const players = new Map(); // socket.id -> player
+let moved = false;
+
+function publicPlayer(p) {
+  const { id, name, shape, color, x, y, d, room, muted, sharing } = p;
+  return { id, name, shape, color, x, y, d, room, muted, sharing };
+}
+function sameCode(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+io.on('connection', (socket) => {
+  socket.on('join', (data, ack) => {
+    if (typeof ack !== 'function' || players.has(socket.id)) return;
+    data = data || {};
+    if (ACCESS_CODE && !sameCode(data.code || '', ACCESS_CODE)) return ack({ error: 'Wrong access code' });
+    if (players.size >= MAX_PLAYERS) return ack({ error: 'The space is full right now' });
+    const name = String(data.name || '').trim().slice(0, 20);
+    if (!name) return ack({ error: 'Pick a name' });
+    const shape = SHAPES.includes(data.shape) ? data.shape : 'ball';
+    const color = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#5b8def';
+    const s = MAP.spawn;
+    const p = {
+      id: socket.id, name, shape, color,
+      x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
+      d: 0, room: -1, muted: false, sharing: false,
+    };
+    players.set(socket.id, p);
+    socket.join('space');
+    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), iceServers: iceServers(socket.id) });
+    socket.to('space').emit('player:join', publicPlayer(p));
+  });
+
+  socket.on('move', (m) => {
+    const p = players.get(socket.id);
+    if (!p || !m) return;
+    const x = Number(m.x), y = Number(m.y), d = Number(m.d);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    p.x = Math.max(0, Math.min(MAP.width, x));
+    p.y = Math.max(0, Math.min(MAP.height, y));
+    p.d = Number.isFinite(d) ? d : 0;
+    p.room = MAP.roomAt(p.x, p.y);
+    moved = true;
+  });
+
+  socket.on('status', (s) => {
+    const p = players.get(socket.id);
+    if (!p || !s) return;
+    if (typeof s.muted === 'boolean') p.muted = s.muted;
+    if (typeof s.sharing === 'boolean') p.sharing = s.sharing;
+    io.to('space').emit('player:update', { id: p.id, muted: p.muted, sharing: p.sharing });
+  });
+
+  socket.on('signal', (msg) => {
+    if (!players.has(socket.id) || !msg || !players.has(msg.to)) return;
+    io.to(msg.to).emit('signal', { from: socket.id, data: msg.data });
+  });
+
+  socket.on('disconnect', () => {
+    if (players.delete(socket.id)) io.to('space').emit('player:leave', socket.id);
+  });
+});
+
+// Broadcast positions ~15 times a second, only when something moved.
+setInterval(() => {
+  if (!moved) return;
+  moved = false;
+  const list = [];
+  for (const p of players.values()) list.push([p.id, Math.round(p.x), Math.round(p.y), +p.d.toFixed(2), p.room]);
+  io.to('space').volatile.emit('positions', list);
+}, 66);
+
+server.listen(PORT, () => console.log(`Hovr running on http://localhost:${PORT}`));

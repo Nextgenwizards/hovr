@@ -1,0 +1,47 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #1d2030; color: #1d2030; overflow: hidden; }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; }
+
+.screen { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 30% 20%, #3b4a8f, #1d2030 70%); }
+.card { width: min(420px, 92vw); background: #fff; border-radius: 18px; padding: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 12px; }
+.card h1 { margin: 0; font-size: 40px; letter-spacing: -1px; color: #4a5bd4; }
+.sub { margin: 0 0 6px; color: #667; }
+label, .label { font-size: 13px; font-weight: 600; color: #445; display: flex; flex-direction: column; gap: 6px; }
+input { font: inherit; padding: 10px 12px; border: 1.5px solid #d6d9e6; border-radius: 10px; outline: none; }
+input:focus { border-color: #4a5bd4; }
+.shapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.shapes button { background: #f3f4fa; border: 2px solid transparent; border-radius: 12px; padding: 4px; display: flex; flex-direction: column; align-items: center; font-size: 12px; color: #556; }
+.shapes button.on { border-color: #4a5bd4; background: #eef0ff; }
+.colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.colors button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1.5px #d6d9e6; }
+.colors button.on { box-shadow: 0 0 0 2.5px #1d2030; }
+.primary { margin-top: 6px; background: #4a5bd4; color: #fff; border: 0; border-radius: 12px; padding: 12px; font-weight: 700; font-size: 16px; }
+.primary:disabled { opacity: .6; }
+.error { color: #d33; margin: 0; min-height: 1em; font-size: 14px; }
+
+#game, #canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+#bar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; background: rgba(29,32,48,.92); padding: 8px; border-radius: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.3); }
+#bar button { width: 44px; height: 44px; border-radius: 12px; border: 0; background: #2f3450; color: #fff; font-size: 20px; }
+#bar button:hover { background: #3d4366; }
+#bar button.off { background: #d9434b; }
+#bar button.active { background: #2fa36b; }
+#bar button.danger:hover { background: #d9434b; }
+.sep { width: 1px; height: 28px; background: #454b6b; margin: 0 4px; }
+.pill { position: fixed; top: 14px; right: 14px; background: rgba(29,32,48,.92); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 600; }
+#people { position: fixed; top: 56px; right: 14px; width: 230px; max-height: 60vh; overflow: auto; background: #fff; border-radius: 14px; padding: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+#people div { padding: 7px 8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+#people .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+#people .meta { margin-left: auto; font-size: 12px; color: #889; }
+#hint { position: fixed; bottom: 26px; left: 16px; color: #fff; background: rgba(29,32,48,.7); padding: 6px 10px; border-radius: 8px; font-size: 13px; }
+#roomBanner { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(29,32,48,.92); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; }
+#toast { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: 14px; }
+
+#shares { position: fixed; top: 60px; left: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tile { position: relative; width: 240px; aspect-ratio: 16/9; background: #000; border-radius: 12px; overflow: hidden; cursor: zoom-in; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.tile video { width: 100%; height: 100%; object-fit: contain; }
+.tile span, #stageName { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: 12px; background: rgba(0,0,0,.55); padding: 2px 8px; border-radius: 6px; }
+#stage { position: fixed; inset: 0; background: rgba(10,12,20,.94); display: grid; place-items: center; z-index: 10; }
+#stage video { max-width: 96vw; max-height: 90vh; }
+#stageName { left: 20px; bottom: 20px; font-size: 14px; }
+#stageClose { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #fff; font-size: 18px; }
