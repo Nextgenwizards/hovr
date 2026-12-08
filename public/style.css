@@ -62,3 +62,13 @@ input:focus { border-color: #4a5bd4; }
 #roomBanner { display: flex; align-items: center; gap: 10px; }
 #roomBanner button { border: 0; border-radius: 999px; padding: 4px 10px; font-weight: 600; background: #fff; color: #1d2030; }
 #roomBanner button.locked { background: #f2c12e; }
+.link { color: #4a5bd4; font-size: 13px; }
+#adminBtn { right: 90px; }
+#admin { position: fixed; top: 56px; right: 90px; width: 320px; max-height: 70vh; overflow: auto; background: #fff; border-radius: 14px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.25); z-index: 4; }
+#addUser { display: flex; gap: 6px; margin-bottom: 8px; }
+#addUser input { flex: 1; padding: 7px 10px; font-size: 14px; }
+#addUser button, #userList button { border: 0; border-radius: 8px; padding: 6px 10px; font-weight: 600; background: #4a5bd4; color: #fff; }
+#userList div { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; border-top: 1px solid #eef0f6; }
+#userList span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#userList button { background: #fde8ea; color: #c22; }
+#userList em { color: #889; font-style: normal; font-size: 12px; }

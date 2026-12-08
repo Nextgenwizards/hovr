@@ -12,6 +12,7 @@ const levelBuf = new Uint8Array(512);
 let socket, peers, me, zoom = 1.6;
 const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
+let kicked = false;
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
 let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
 
@@ -40,6 +41,35 @@ function animatePickers(t) {
   requestAnimationFrame(animatePickers);
 }
 buildPickers(); requestAnimationFrame(animatePickers);
+
+// ---------- login ----------
+let account = null;
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+  .then(async (r) => ({ ok: r.ok, data: await r.json().catch(() => ({})) }));
+function showCard(id) { for (const c of ['emailForm', 'codeForm', 'joinForm']) $(c).hidden = c !== id; }
+function loggedIn(me_) {
+  account = me_;
+  $('whoami').textContent = me_.email;
+  showCard('joinForm');
+}
+const qs = new URLSearchParams(location.search);
+const invite = qs.get('invite'), inviteEmail = qs.get('email');
+if (invite && inviteEmail) { $('codeEmail').textContent = inviteEmail; showCard('codeForm'); }
+else fetch('/auth/me').then((r) => r.json()).then((u) => (u ? loggedIn(u) : showCard('emailForm')));
+$('emailForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await post('/auth/login', { email: $('email').value.trim(), password: $('password').value });
+  if (!r.ok) return ($('emailError').textContent = r.data.error || 'Something went wrong');
+  loggedIn(r.data);
+};
+$('codeForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await post('/auth/invite', { email: inviteEmail, token: invite, password: $('newPass').value });
+  if (!r.ok) return ($('codeError').textContent = r.data.error || 'Something went wrong');
+  history.replaceState(null, '', '/');
+  loggedIn(r.data);
+};
+$('logout').onclick = async (e) => { e.preventDefault(); await post('/auth/logout'); location.reload(); };
 fetch('/config').then((r) => r.json()).then((c) => { $('codeRow').hidden = !c.needsCode; });
 
 $('joinForm').onsubmit = async (e) => {
@@ -101,10 +131,12 @@ function start(res) {
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('locks', (l) => { locks = l; renderBanner(); });
   socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; toast('That room is locked'); });
-  socket.on('disconnect', () => { toast('Connection lost. Reconnecting…'); });
+  socket.on('kicked', () => { kicked = true; alertCard('You were removed from this office.'); });
+  socket.on('disconnect', () => { if (!kicked) toast('Connection lost. Reconnecting…'); });
   socket.io.on('reconnect', () => location.reload());
 
   $('join').hidden = true; $('game').hidden = false;
+  if (account.role === 'admin') $('adminBtn').hidden = false;
   resize(); renderPeople();
   setInterval(tickNetwork, 66);
   setInterval(updateConnections, 300);
@@ -449,12 +481,12 @@ function goTo(id) {
 }
 
 // ---------- personal desks ----------
-function myDesk() { return Object.keys(desks).find((k) => desks[k].name === me.name); }
+function myDesk() { return Object.keys(desks).find((k) => desks[k].email === account.email); }
 
 function renderDeskPrompt(pod) {
   const el = $('deskPrompt'); el.innerHTML = ''; el.hidden = true;
   if (pod < 0) return;
-  const o = desks[pod], mine = o && o.name === me.name;
+  const o = desks[pod], mine = o && o.email === account.email;
   if (o && !mine) return;
   const text = document.createElement('span');
   const b = document.createElement('button');
@@ -558,3 +590,51 @@ canvas.addEventListener('dblclick', (e) => {
   path = tiles.slice(1).map(([tx, ty]) => [(tx + 0.5) * T, (ty + 0.5) * T]);
   if (!path.length) path = null;
 });
+
+// ---------- admin ----------
+function alertCard(msg) {
+  if (peers) peers.closeAll();
+  const d = document.createElement('div'); d.className = 'screen'; d.style.zIndex = 100;
+  const c = document.createElement('div'); c.className = 'card'; c.textContent = msg;
+  d.append(c); document.body.append(d);
+}
+async function renderUsers() {
+  const r = await fetch('/admin/users'); if (!r.ok) return;
+  const users = await r.json();
+  const list = $('userList'); list.innerHTML = '';
+  users.sort((a, b) => a.email.localeCompare(b.email));
+  for (const u of users) {
+    const row = document.createElement('div');
+    const em = document.createElement('span'); em.textContent = u.email;
+    row.append(em);
+    if (!u.active) { const t = document.createElement('em'); t.textContent = 'invited'; row.append(t); }
+    const lb = document.createElement('button'); lb.textContent = 'Link'; lb.title = 'Copy a new login link (also resets their password)';
+    lb.style.background = '#eef0ff'; lb.style.color = '#4a5bd4';
+    lb.onclick = async () => { const r = await post('/admin/users/' + encodeURIComponent(u.email) + '/link'); if (r.ok) copyLink(r.data.link, u.email); };
+    row.append(lb);
+    if (u.role === 'admin') { const t = document.createElement('em'); t.textContent = 'admin'; row.append(t); }
+    else {
+      const b = document.createElement('button'); b.textContent = 'Remove';
+      b.onclick = async () => {
+        if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; }
+        await fetch('/admin/users/' + encodeURIComponent(u.email), { method: 'DELETE' });
+        renderUsers();
+      };
+      row.append(b);
+    }
+    list.append(row);
+  }
+}
+$('adminBtn').onclick = () => { $('admin').hidden = !$('admin').hidden; if (!$('admin').hidden) renderUsers(); };
+$('addUser').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await post('/admin/users', { email: $('newEmail').value.trim() });
+  if (!r.ok) return toast(r.data.error || 'Could not add');
+  copyLink(r.data.link, $('newEmail').value.trim());
+  $('newEmail').value = ''; renderUsers();
+};
+function copyLink(link, email) {
+  navigator.clipboard.writeText(link).then(
+    () => toast(`Login link for ${email} copied. Send it to them; it works once, for 7 days.`),
+    () => prompt('Send this link to ' + email, link));
+}

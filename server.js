@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { Server } = require('socket.io');
 const MAP = require('./public/map.js');
+const auth = require('./auth');
 
 const PORT = process.env.PORT || 3000;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
@@ -15,7 +16,17 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 1e5 });
 
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+auth.mount(app, {
+  onRemove: (email) => {
+    for (const [id, p] of players) if (p.email === email) {
+      const s = io.sockets.sockets.get(id);
+      if (s) { s.emit('kicked'); s.disconnect(true); }
+    }
+  },
+});
 app.get('/config', (_req, res) => res.json({ needsCode: !!ACCESS_CODE }));
 app.get('/health', (_req, res) => res.send('ok'));
 
@@ -41,9 +52,9 @@ const desks = {};           // pod index -> { name, color } (kept until the serv
 function claimDesk(p, idx) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= MAP.pods.length) return false;
   const cur = desks[idx];
-  if (cur && cur.name !== p.name) return false;
-  for (const k of Object.keys(desks)) if (desks[k].name === p.name) delete desks[k];
-  desks[idx] = { name: p.name, color: p.color };
+  if (cur && cur.email !== p.email) return false;
+  for (const k of Object.keys(desks)) if (desks[k].email === p.email) delete desks[k];
+  desks[idx] = { email: p.email, name: p.name, color: p.color };
   return true;
 }
 let moved = false;
@@ -61,6 +72,8 @@ function sameCode(a, b) {
 io.on('connection', (socket) => {
   socket.on('join', (data, ack) => {
     if (typeof ack !== 'function' || players.has(socket.id)) return;
+    const user = auth.readToken(auth.cookieFrom(socket.handshake.headers.cookie));
+    if (!user) return ack({ error: 'Please log in again' });
     data = data || {};
     if (ACCESS_CODE && !sameCode(data.code || '', ACCESS_CODE)) return ack({ error: 'Wrong access code' });
     if (players.size >= MAX_PLAYERS) return ack({ error: 'The space is full right now' });
@@ -70,13 +83,13 @@ io.on('connection', (socket) => {
     const color = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#5b8def';
     const s = MAP.spawn;
     const p = {
-      id: socket.id, name, shape, color,
+      id: socket.id, email: user.email, name, shape, color,
       x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
       d: 0, room: -1, muted: false, sharing: false,
     };
     players.set(socket.id, p);
     socket.join('space');
-    const hadDesk = Object.keys(desks).some((k) => desks[k].name === p.name);
+    const hadDesk = Object.keys(desks).some((k) => desks[k].email === p.email);
     if (!hadDesk && claimDesk(p, data.desk)) io.to('space').emit('desks', desks);
     ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, locks, iceServers: iceServers(socket.id) });
     socket.to('space').emit('player:join', publicPlayer(p));
@@ -128,7 +141,7 @@ io.on('connection', (socket) => {
   socket.on('desk:release', () => {
     const p = players.get(socket.id);
     if (!p) return;
-    for (const k of Object.keys(desks)) if (desks[k].name === p.name) delete desks[k];
+    for (const k of Object.keys(desks)) if (desks[k].email === p.email) delete desks[k];
     io.to('space').emit('desks', desks);
   });
 
@@ -157,4 +170,8 @@ setInterval(() => {
   io.to('space').volatile.emit('positions', list);
 }, 66);
 
-server.listen(PORT, () => console.log(`Hovr running on http://localhost:${PORT}`));
+server.listen(PORT, () => {
+  console.log(`Hovr running on http://localhost:${PORT}`);
+  const link = auth.adminSetupLink(process.env.PUBLIC_URL || `http://localhost:${PORT}`);
+  if (link) console.log(`[hovr] admin setup link (valid 7 days): ${link}`);
+});

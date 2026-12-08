@@ -24,7 +24,9 @@ Open http://localhost:3000 in two browser windows.
 
 | Variable | What it does |
 |---|---|
-| `ACCESS_CODE` | If set, people need this code to enter. Recommended. |
+| `ADMIN_EMAIL` | Your email. You become the admin. On first start the logs show a one-time link to set your password. |
+| `DATA_DIR` | Where accounts are saved. Point it at a Railway volume (e.g. `/data`) so they survive updates. |
+| `PUBLIC_URL` | The site address, used in the admin setup link (e.g. `https://hovr.nextgenwizards.com`). |
 | `MAX_PLAYERS` | Defaults to 50. |
 | `TURN_URLS` | Comma-separated TURN server URLs, e.g. `turn:turn.example.com:3478,turns:turn.example.com:5349` |
 | `TURN_SECRET` | Shared secret for a coturn server using `use-auth-secret` (preferred) |
@@ -35,5 +37,5 @@ Without a TURN server, most people connect fine, but people behind strict office
 
 ## Limits
 - Everyone connects to everyone nearby directly, so a single room works best with up to about 8 to 10 people talking.
-- No accounts yet: names are just display names. Use `ACCESS_CODE` to keep strangers out.
+- Accounts: only people the admin adds can log in. The admin panel (🛡️) adds people, copies login links, and removes people (they are kicked out at once).
 - Desktop browsers only for now (no touch controls). Screen sharing needs Chrome, Edge or Firefox on a computer.

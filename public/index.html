@@ -9,9 +9,25 @@
 <body>
   <!-- Join screen -->
   <div id="join" class="screen">
-    <form id="joinForm" class="card">
+    <form id="emailForm" class="card" hidden>
       <h1>hovr</h1>
-      <p class="sub">Your virtual office. Walk up to someone to talk.</p>
+      <p class="sub">Log in to your office.</p>
+      <label>Email<input id="email" type="email" autocomplete="email" required></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Log in</button>
+      <p id="emailError" class="error"></p>
+      <small style="color:#889">No account or forgot your password? Ask your admin for a link.</small>
+    </form>
+    <form id="codeForm" class="card" hidden>
+      <h1>hovr</h1>
+      <p class="sub">Welcome, <b id="codeEmail"></b>! Choose a password for Hovr.</p>
+      <label>New password<input id="newPass" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button type="submit" class="primary">Set password and enter</button>
+      <p id="codeError" class="error"></p>
+    </form>
+    <form id="joinForm" class="card" hidden>
+      <h1>hovr</h1>
+      <p class="sub">Your virtual office. Walk up to someone to talk.<br><small>Logged in as <b id="whoami"></b> · <a href="#" id="logout" class="link">Log out</a></small></p>
       <label>Name<input id="name" maxlength="20" autocomplete="nickname" required></label>
       <canvas id="preview" width="120" height="80"></canvas>
       <div class="label">Colour</div>
@@ -27,6 +43,11 @@
     <canvas id="canvas"></canvas>
     <div id="shares"></div>
     <div id="roomBanner" hidden></div>
+    <button id="adminBtn" class="pill" hidden>🛡️ Admin</button>
+    <div id="admin" hidden>
+      <form id="addUser"><input id="newEmail" type="email" placeholder="name@company.com" required><button>Add</button></form>
+      <div id="userList"></div>
+    </div>
     <button id="peopleBtn" class="pill">👥 <span id="count">1</span></button>
     <div id="people" hidden></div>
     <div id="hint">Move with WASD or arrow keys · hold Shift to run</div>
