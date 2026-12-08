@@ -16,7 +16,7 @@ let micStream = null, micAnalyser = null, muted = false, speakerOn = true, scree
 let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
 
 // ---------- join screen ----------
-let pick = { shape: 'chomp', color: localStorage.hovrColor || COLORS[0] };
+let pick = { shape: 'blob', color: localStorage.hovrColor || COLORS[0] };
 $('name').value = localStorage.hovrName || '';
 
 function buildPickers() {
@@ -36,7 +36,7 @@ function buildPickers() {
 function animatePickers(t) {
   if ($('join').hidden) return;
   const x = $('preview').getContext('2d'); x.clearRect(0, 0, 120, 80);
-  x.save(); x.scale(2, 2); drawAvatar(x, 'chomp', pick.color, 30, 18, 0, t, true); x.restore();
+  x.save(); x.scale(2, 2); drawAvatar(x, 'blob', pick.color, 30, 18, 0, t, true); x.restore();
   requestAnimationFrame(animatePickers);
 }
 buildPickers(); requestAnimationFrame(animatePickers);
@@ -167,8 +167,16 @@ function step(dt) {
   if (keys.has('d') || keys.has('arrowright')) dx += 1;
   if (keys.has('w') || keys.has('arrowup')) dy -= 1;
   if (keys.has('s') || keys.has('arrowdown')) dy += 1;
-  moving = !!(dx || dy);
-  if (moving) {
+  if (dx || dy) path = null;            // keys cancel an auto-walk
+  if (!dx && !dy && path) {
+    const [wx, wy] = path[0];
+    const ddx = wx - me.x, ddy = wy - me.y, dist = Math.hypot(ddx, ddy);
+    const stepLen = SPEED * 0.8 * dt;
+    if (dist <= stepLen) { me.x = wx; me.y = wy; path.shift(); if (!path.length) path = null; }
+    else { me.d = Math.atan2(ddy, ddx); me.x += (ddx / dist) * stepLen; me.y += (ddy / dist) * stepLen; }
+    moving = true;
+  } else moving = !!(dx || dy);
+  if (moving && (dx || dy)) {
     const len = Math.hypot(dx, dy);
     me.d = Math.atan2(dy, dx);
     const sp = keys.has('shift') ? SPEED * 1.8 : SPEED;
@@ -510,11 +518,41 @@ function renderBanner() {
 }
 
 // ---------- double-click to travel ----------
+// Finds a route over the tile grid (around walls and furniture) and walks it.
+let path = null;
+function freeTile(tx, ty) {
+  const T = MAP.T;
+  return !MAP.solidAt(tx, ty) && !lockedFor((tx + 0.5) * T, (ty + 0.5) * T);
+}
+function findPath(fx, fy, tx, ty) {
+  const C = MAP.COLS, key = (x, y) => y * C + x;
+  const prev = new Map([[key(fx, fy), -1]]), q = [[fx, fy]];
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    if (x === tx && y === ty) {
+      const out = []; let k = key(x, y);
+      while (k !== -1) { out.unshift([k % C, Math.floor(k / C)]); k = prev.get(k); }
+      return out;
+    }
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      if (!prev.has(key(nx, ny)) && freeTile(nx, ny)) { prev.set(key(nx, ny), key(x, y)); q.push([nx, ny]); }
+    }
+  }
+  return null;
+}
 canvas.addEventListener('dblclick', (e) => {
   if (!me) return;
-  const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom;
+  const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, T = MAP.T;
   if (lockedFor(x, y)) return toast('That room is locked');
-  if (blocked(x, y)) return toast("Can't stand there");
-  me.d = Math.atan2(y - me.y, x - me.x);
-  me.x = x; me.y = y;
+  let gx = Math.floor(x / T), gy = Math.floor(y / T);
+  // Clicked on a desk or wall? Aim for the nearest free tile instead.
+  outer: for (let r = 0; r <= 3 && !freeTile(gx, gy); r++) {
+    for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+      if (freeTile(gx + ox, gy + oy)) { gx += ox; gy += oy; break outer; }
+    }
+  }
+  const tiles = findPath(Math.floor(me.x / T), Math.floor(me.y / T), gx, gy);
+  if (!tiles) return toast("Can't get there");
+  path = tiles.slice(1).map(([tx, ty]) => [(tx + 0.5) * T, (ty + 0.5) * T]);
+  if (!path.length) path = null;
 });

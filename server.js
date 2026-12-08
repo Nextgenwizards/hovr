@@ -9,7 +9,7 @@ const MAP = require('./public/map.js');
 const PORT = process.env.PORT || 3000;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 50;
-const SHAPES = ['chomp'];
+const SHAPES = ['blob'];
 
 const app = express();
 const server = http.createServer(app);
@@ -66,7 +66,7 @@ io.on('connection', (socket) => {
     if (players.size >= MAX_PLAYERS) return ack({ error: 'The space is full right now' });
     const name = String(data.name || '').trim().slice(0, 20);
     if (!name) return ack({ error: 'Pick a name' });
-    const shape = 'chomp';
+    const shape = 'blob';
     const color = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#5b8def';
     const s = MAP.spawn;
     const p = {
