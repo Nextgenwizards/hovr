@@ -1,8 +1,8 @@
 // Hovr client: join screen, movement, drawing, proximity rules, media controls.
-const HEAR = 170;      // start hearing someone on the open floor within this distance (px)
-const DROP = 220;      // hang up once they are further than this
-const FULL = 70;       // full volume within this distance
-const SPEED = 190;     // px per second
+const HEAR = 110;      // start hearing someone on the open floor within this distance (px)
+const DROP = 150;      // hang up once they are further than this
+const FULL = 50;       // full volume within this distance
+const SPEED = 300;     // px per second
 const R = 12;          // collision half-size
 
 const $ = (id) => document.getElementById(id);
