@@ -9,7 +9,7 @@ const MAP = require('./public/map.js');
 const PORT = process.env.PORT || 3000;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 50;
-const SHAPES = ['ball', 'car', 'ufo', 'blob'];
+const SHAPES = ['chomp'];
 
 const app = express();
 const server = http.createServer(app);
@@ -35,6 +35,7 @@ function iceServers(id) {
 }
 
 const players = new Map(); // socket.id -> player
+const locks = {};           // room index -> true while locked (auto-unlocks when empty)
 const desks = {};           // pod index -> { name, color } (kept until the server restarts)
 
 function claimDesk(p, idx) {
@@ -65,7 +66,7 @@ io.on('connection', (socket) => {
     if (players.size >= MAX_PLAYERS) return ack({ error: 'The space is full right now' });
     const name = String(data.name || '').trim().slice(0, 20);
     if (!name) return ack({ error: 'Pick a name' });
-    const shape = SHAPES.includes(data.shape) ? data.shape : 'ball';
+    const shape = 'chomp';
     const color = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#5b8def';
     const s = MAP.spawn;
     const p = {
@@ -77,7 +78,7 @@ io.on('connection', (socket) => {
     socket.join('space');
     const hadDesk = Object.keys(desks).some((k) => desks[k].name === p.name);
     if (!hadDesk && claimDesk(p, data.desk)) io.to('space').emit('desks', desks);
-    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, iceServers: iceServers(socket.id) });
+    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, locks, iceServers: iceServers(socket.id) });
     socket.to('space').emit('player:join', publicPlayer(p));
   });
 
@@ -86,10 +87,11 @@ io.on('connection', (socket) => {
     if (!p || !m) return;
     const x = Number(m.x), y = Number(m.y), d = Number(m.d);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    p.x = Math.max(0, Math.min(MAP.width, x));
-    p.y = Math.max(0, Math.min(MAP.height, y));
+    const nx = Math.max(0, Math.min(MAP.width, x)), ny = Math.max(0, Math.min(MAP.height, y));
+    const room = MAP.roomAt(nx, ny);
+    if (room >= 0 && locks[room] && room !== p.room) return socket.emit('snap', { x: p.x, y: p.y });
+    p.x = nx; p.y = ny; p.room = room;
     p.d = Number.isFinite(d) ? d : 0;
-    p.room = MAP.roomAt(p.x, p.y);
     moved = true;
   });
 
@@ -110,6 +112,13 @@ io.on('connection', (socket) => {
     if (now - (lastWink.get(to) || 0) < 10000) return;
     lastWink.set(to, now);
     io.to(to).emit('wink', { from: p.id, name: p.name });
+  });
+
+  socket.on('room:lock', (m) => {
+    const p = players.get(socket.id);
+    if (!p || !m || p.room < 0 || m.room !== p.room) return;
+    if (m.locked) locks[p.room] = true; else delete locks[p.room];
+    io.to('space').emit('locks', locks);
   });
 
   socket.on('desk:claim', (idx) => {
@@ -135,6 +144,12 @@ io.on('connection', (socket) => {
 
 // Broadcast positions ~15 times a second, only when something moved.
 setInterval(() => {
+  // Rooms unlock themselves once everyone has left.
+  let changed = false;
+  for (const r of Object.keys(locks)) {
+    if (![...players.values()].some((p) => p.room === Number(r))) { delete locks[r]; changed = true; }
+  }
+  if (changed) io.to('space').emit('locks', locks);
   if (!moved) return;
   moved = false;
   const list = [];

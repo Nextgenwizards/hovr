@@ -13,22 +13,13 @@ let socket, peers, me, zoom = 1.6;
 const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
-let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2;
+let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
 
 // ---------- join screen ----------
-let pick = { shape: localStorage.hovrShape || 'ball', color: localStorage.hovrColor || COLORS[0] };
+let pick = { shape: 'chomp', color: localStorage.hovrColor || COLORS[0] };
 $('name').value = localStorage.hovrName || '';
 
 function buildPickers() {
-  const sh = $('shapes'); sh.innerHTML = '';
-  for (const s of AVATARS) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = s === pick.shape ? 'on' : '';
-    const c = document.createElement('canvas'); c.width = 60; c.height = 50; c.dataset.shape = s;
-    b.append(c, s[0].toUpperCase() + s.slice(1));
-    b.onclick = () => { pick.shape = s; buildPickers(); };
-    sh.append(b);
-  }
   const co = $('colors'); co.innerHTML = '';
   for (const c of COLORS) {
     const b = document.createElement('button');
@@ -36,13 +27,16 @@ function buildPickers() {
     b.onclick = () => { pick.color = c; buildPickers(); };
     co.append(b);
   }
+  const custom = document.createElement('input'); custom.type = 'color'; custom.title = 'Any colour';
+  custom.value = pick.color;
+  custom.oninput = () => { pick.color = custom.value; };
+  custom.onchange = () => buildPickers();
+  co.append(custom);
 }
 function animatePickers(t) {
   if ($('join').hidden) return;
-  for (const c of document.querySelectorAll('#shapes canvas')) {
-    const x = c.getContext('2d'); x.clearRect(0, 0, 60, 50);
-    drawAvatar(x, c.dataset.shape, pick.color, 30, 24, 0, t, true);
-  }
+  const x = $('preview').getContext('2d'); x.clearRect(0, 0, 120, 80);
+  x.save(); x.scale(2, 2); drawAvatar(x, 'chomp', pick.color, 30, 18, 0, t, true); x.restore();
   requestAnimationFrame(animatePickers);
 }
 buildPickers(); requestAnimationFrame(animatePickers);
@@ -74,6 +68,7 @@ function start(res) {
   me = res.self;
   me.vx = 0; me.vy = 0;
   desks = res.desks || {};
+  locks = res.locks || {};
   for (const p of res.players) if (p.id !== me.id) addOther(p);
   peers = new Peers(socket, me.id, res.iceServers, () => {});
   peers.setMic(micStream);
@@ -103,6 +98,8 @@ function start(res) {
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
   socket.on('wink', showWink);
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
+  socket.on('locks', (l) => { locks = l; renderBanner(); });
+  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; toast('That room is locked'); });
   socket.on('disconnect', () => { toast('Connection lost. Reconnecting…'); });
   socket.io.on('reconnect', () => location.reload());
 
@@ -156,8 +153,10 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (!e.shiftKey) keys.delete('shift'); });
 addEventListener('blur', () => keys.clear());
 
+function lockedFor(x, y) { const r = MAP.roomAt(x, y); return r >= 0 && locks[r] && r !== me.room; }
 function blocked(x, y) {
   const T = MAP.T;
+  if (lockedFor(x, y)) return true;
   return MAP.solidAt(Math.floor((x - R) / T), Math.floor((y - R) / T)) || MAP.solidAt(Math.floor((x + R) / T), Math.floor((y - R) / T)) ||
          MAP.solidAt(Math.floor((x - R) / T), Math.floor((y + R) / T)) || MAP.solidAt(Math.floor((x + R) / T), Math.floor((y + R) / T));
 }
@@ -180,9 +179,7 @@ function step(dt) {
   me.room = MAP.roomAt(me.x, me.y);
   if (me.room !== lastRoom) {
     lastRoom = me.room;
-    const b = $('roomBanner');
-    b.hidden = me.room < 0;
-    if (me.room >= 0) b.textContent = `${MAP.rooms[me.room].name}: everyone in here can hear you`;
+    renderBanner();
   }
   const pod = MAP.podAt(me.x, me.y);
   if (pod !== lastPod) { lastPod = pod; renderDeskPrompt(pod); }
@@ -220,6 +217,7 @@ function draw(t) {
   cx = vw > MAP.width ? (MAP.width - vw) / 2 : Math.max(0, Math.min(MAP.width - vw, cx));
   cy = vh > MAP.height ? (MAP.height - vh) / 2 : Math.max(0, Math.min(MAP.height - vh, cy));
 
+  cam.x = cx; cam.y = cy;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1d2030'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
@@ -232,7 +230,7 @@ function draw(t) {
   for (const r of MAP.rooms) {
     ctx.fillStyle = r.floor; ctx.fillRect(r.x * T, r.y * T, r.w * T, r.h * T);
     ctx.fillStyle = 'rgba(40,44,70,.35)'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(r.name.toUpperCase(), (r.x + r.w / 2) * T, (r.y + r.h - 2) * T + 8);
+    ctx.fillText((locks[MAP.rooms.indexOf(r)] ? '🔒 ' : '') + r.name.toUpperCase(), (r.x + r.w / 2) * T, (r.y + r.h - 2) * T + 8);
   }
   // rug in the middle
   ctx.fillStyle = 'rgba(91,141,239,.10)';
@@ -429,6 +427,7 @@ function showWink({ from, name }) {
 function goTo(id) {
   const p = others.get(id);
   if (!p) return toast('They have left');
+  if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
   for (const dist of [36, 56, 80]) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 2;
@@ -493,3 +492,29 @@ function sound(name) {
     }
   } catch (err) { /* no audio */ }
 }
+
+// ---------- room banner + locks ----------
+function renderBanner() {
+  const b = $('roomBanner'); b.innerHTML = '';
+  b.hidden = me.room < 0;
+  if (me.room < 0) return;
+  const locked = !!locks[me.room];
+  const text = document.createElement('span');
+  text.textContent = `${MAP.rooms[me.room].name}: everyone in here can hear you`;
+  const btn = document.createElement('button');
+  btn.textContent = locked ? '🔒 Locked' : '🔓 Lock room';
+  btn.className = locked ? 'locked' : '';
+  btn.title = locked ? 'Unlock so others can come in' : 'Stop others from coming in';
+  btn.onclick = () => socket.emit('room:lock', { room: me.room, locked: !locked });
+  b.append(text, btn);
+}
+
+// ---------- double-click to travel ----------
+canvas.addEventListener('dblclick', (e) => {
+  if (!me) return;
+  const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom;
+  if (lockedFor(x, y)) return toast('That room is locked');
+  if (blocked(x, y)) return toast("Can't stand there");
+  me.d = Math.atan2(y - me.y, x - me.x);
+  me.x = x; me.y = y;
+});
