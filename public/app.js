@@ -127,10 +127,15 @@ function audibility(p, keepAlive) {
   return Math.max(0.05, Math.min(1, 1 - (d - FULL) / (DROP - FULL)));
 }
 
+const near = new Set();
 function updateConnections() {
+  for (const id of near) if (!others.has(id)) near.delete(id);
   for (const p of others.values()) {
     const connected = peers.has(p.id);
     const vol = audibility(p, connected);
+    const isNear = audibility(p, near.has(p.id)) > 0;
+    if (isNear && !near.has(p.id)) { near.add(p.id); sound('near'); }
+    else if (!isNear && near.has(p.id)) { near.delete(p.id); sound('away'); }
     if (me.id < p.id) {           // I decide when this pair connects
       if (vol > 0 && !connected) peers.open(p.id);
       else if (vol === 0 && connected) peers.close(p.id, true);
@@ -307,6 +312,7 @@ function toggleMic() {
   muted = !muted;
   micStream.getAudioTracks().forEach((tr) => (tr.enabled = !muted));
   $('micBtn').classList.toggle('off', muted);
+  sound(muted ? 'micOff' : 'micOn');
   me.muted = muted;
   socket.emit('status', { muted });
 }
@@ -407,6 +413,7 @@ function toast(msg) {
 
 // ---------- winks ----------
 function showWink({ from, name }) {
+  sound('wink');
   const card = document.createElement('div'); card.className = 'wink';
   const text = document.createElement('span'); text.textContent = `😉 ${name} winked at you`;
   const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
@@ -460,3 +467,29 @@ $('deskBtn').onclick = () => {
   const d = MAP.pods[k];
   me.x = (d.x + d.w / 2) * MAP.T; me.y = (d.y + 2) * MAP.T; me.d = -Math.PI / 2;
 };
+
+// ---------- sounds (generated, no files) ----------
+let sfx;
+const TUNES = {
+  micOn: [[660, 0], [880, 0.09]],
+  micOff: [[880, 0], [560, 0.09]],
+  near: [[523, 0], [784, 0.11]],
+  away: [[587, 0], [392, 0.13]],
+  wink: [[784, 0], [988, 0.1], [1319, 0.2]],
+};
+function sound(name) {
+  if (!speakerOn) return;
+  try {
+    sfx = sfx || new AudioContext();
+    const t0 = sfx.currentTime + 0.01;
+    for (const [f, at] of TUNES[name]) {
+      const o = sfx.createOscillator(), g = sfx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(0.12, t0 + at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.22);
+      o.connect(g).connect(sfx.destination);
+      o.start(t0 + at); o.stop(t0 + at + 0.25);
+    }
+  } catch (err) { /* no audio */ }
+}
