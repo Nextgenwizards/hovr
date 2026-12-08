@@ -89,6 +89,17 @@ io.on('connection', (socket) => {
     io.to('space').emit('player:update', { id: p.id, muted: p.muted, sharing: p.sharing });
   });
 
+  // Wink: a nudge that lets the other person jump to you. Limited to one per pair every 10s.
+  const lastWink = new Map();
+  socket.on('wink', (to) => {
+    const p = players.get(socket.id);
+    if (!p || !players.has(to) || to === socket.id) return;
+    const now = Date.now();
+    if (now - (lastWink.get(to) || 0) < 10000) return;
+    lastWink.set(to, now);
+    io.to(to).emit('wink', { from: p.id, name: p.name });
+  });
+
   socket.on('signal', (msg) => {
     if (!players.has(socket.id) || !msg || !players.has(msg.to)) return;
     io.to(msg.to).emit('signal', { from: socket.id, data: msg.data });

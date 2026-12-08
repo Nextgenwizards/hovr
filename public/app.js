@@ -100,6 +100,7 @@ function start(res) {
     }
   });
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
+  socket.on('wink', showWink);
   socket.on('disconnect', () => { toast('Connection lost. Reconnecting…'); });
   socket.io.on('reconnect', () => location.reload());
 
@@ -363,11 +364,47 @@ function renderPeople() {
     const name = document.createElement('span'); name.textContent = p === me ? `${p.name} (you)` : p.name;
     const meta = document.createElement('span'); meta.className = 'meta';
     meta.textContent = (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
-    row.append(dot, name, meta); $('people').append(row);
+    row.append(dot, name, meta);
+    if (p !== me) {
+      const b = document.createElement('button'); b.textContent = '😉 Wink';
+      b.onclick = () => {
+        socket.emit('wink', p.id); toast(`You winked at ${p.name}`);
+        b.disabled = true; setTimeout(() => (b.disabled = false), 10000);
+      };
+      row.append(b);
+    }
+    $('people').append(row);
   }
 }
 let toastTimer;
 function toast(msg) {
   const el = $('toast'); el.textContent = msg; el.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3500);
+}
+
+// ---------- winks ----------
+function showWink({ from, name }) {
+  const card = document.createElement('div'); card.className = 'wink';
+  const text = document.createElement('span'); text.textContent = `😉 ${name} winked at you`;
+  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
+  const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Dismiss';
+  const close = () => card.remove();
+  go.onclick = () => { close(); goTo(from); };
+  no.onclick = close;
+  card.append(text, go, no); $('winks').append(card);
+  setTimeout(close, 30000);
+}
+
+// Jump to a free spot right next to someone.
+function goTo(id) {
+  const p = others.get(id);
+  if (!p) return toast('They have left');
+  for (const dist of [36, 56, 80]) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 2;
+      const x = p.x + Math.cos(a) * dist, y = p.y + Math.sin(a) * dist;
+      if (!blocked(x, y) && MAP.roomAt(x, y) === MAP.roomAt(p.x, p.y)) { me.x = x; me.y = y; me.d = a + Math.PI; return; }
+    }
+  }
+  me.x = p.x; me.y = p.y;
 }
