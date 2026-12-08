@@ -638,3 +638,9 @@ function copyLink(link, email) {
     () => toast(`Login link for ${email} copied. Send it to them; it works once, for 7 days.`),
     () => prompt('Send this link to ' + email, link));
 }
+
+// ---------- mouse-wheel / trackpad-pinch zoom ----------
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.6, Math.min(2.5, zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
+}, { passive: false });
