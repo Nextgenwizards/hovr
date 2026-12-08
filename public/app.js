@@ -145,9 +145,10 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || !me) return;
   const k = e.key.toLowerCase();
   if (k === 'm' && !e.repeat) return toggleMic();
+  if (k === 'shift') { keys.add(k); return; }
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { keys.add(k); e.preventDefault(); }
 });
-addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (!e.shiftKey) keys.delete('shift'); });
 addEventListener('blur', () => keys.clear());
 
 function blocked(x, y) {
@@ -166,7 +167,8 @@ function step(dt) {
   if (moving) {
     const len = Math.hypot(dx, dy);
     me.d = Math.atan2(dy, dx);
-    const nx = me.x + (dx / len) * SPEED * dt, ny = me.y + (dy / len) * SPEED * dt;
+    const sp = keys.has('shift') ? SPEED * 1.8 : SPEED;
+    const nx = me.x + (dx / len) * sp * dt, ny = me.y + (dy / len) * sp * dt;
     if (!blocked(nx, me.y)) me.x = nx;
     if (!blocked(me.x, ny)) me.y = ny;
   }
