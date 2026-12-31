@@ -57,6 +57,8 @@
     <div id="bar">
       <button id="micBtn" title="Mute / unmute (M)">🎙️</button>
       <button id="screenBtn" title="Share your screen">🖥️</button>
+      <span class="popwrap"><button id="emoteBtn" title="Emotes (keys 1 to 5)">😀</button><div id="emoteMenu" class="pop emotes" hidden></div></span>
+      <span class="popwrap"><button id="statusBtn" title="Status"></button><div id="statusMenu" class="pop" hidden></div></span>
       <button id="confettiBtn" title="Throw confetti">🎉</button>
       <button id="deskBtn" title="Go to my desk">🪑</button>
       <button id="speakerBtn" title="Sound on / off">🔊</button>
@@ -67,7 +69,7 @@
       <button id="leaveBtn" title="Leave" class="danger">⏻</button>
     </div>
     <div id="toast" hidden></div>
-    <div id="winks"></div>
+    <div id="waves"></div>
     <div id="deskPrompt" hidden></div>
     <div id="decor" hidden></div>
     <div id="linkCard" hidden></div>
@@ -77,7 +79,7 @@
   </div>
 
   <!-- Enlarged screen share -->
-  <div id="stage" hidden><video id="stageVideo" autoplay playsinline muted></video><div id="stageName"></div><button id="stageClose">✕</button></div>
+  <div id="stage" hidden><video id="stageVideo" autoplay playsinline muted></video><div id="stageName"></div><div id="stageEmotes" class="emotes"></div><button id="stageClose">✕</button></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="map.js"></script>
@@ -85,6 +87,7 @@
   <script src="art.js"></script>
   <script src="rtc.js"></script>
   <script src="app.js"></script>
+  <script src="team.js"></script>
   <script src="extras.js"></script>
   <script src="mapmaker.js"></script>
 </body>

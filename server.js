@@ -12,6 +12,8 @@ const PORT = process.env.PORT || 3000;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 50;
 const SHAPES = ['blob'];
+const STATES = ['available', 'busy', 'away', 'dnd'];
+const EMOTE_COUNT = 4; // floating emotes in public/team.js (the raised hand is part of the status)
 
 const app = express();
 const server = http.createServer(app);
@@ -64,8 +66,8 @@ function claimDesk(p, idx) {
 let moved = false;
 
 function publicPlayer(p) {
-  const { id, name, shape, color, x, y, d, room, muted, sharing } = p;
-  return { id, name, shape, color, x, y, d, room, muted, sharing };
+  const { id, name, shape, color, x, y, d, room, muted, sharing, state, hand } = p;
+  return { id, name, shape, color, x, y, d, room, muted, sharing, state, hand };
 }
 function sameCode(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
@@ -89,7 +91,7 @@ io.on('connection', (socket) => {
     const p = {
       id: socket.id, email: user.email, name, shape, color,
       x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
-      d: 0, room: -1, muted: false, sharing: false,
+      d: 0, room: -1, muted: false, sharing: false, state: 'available', hand: false,
     };
     players.set(socket.id, p);
     socket.join('space');
@@ -117,18 +119,30 @@ io.on('connection', (socket) => {
     if (!p || !s) return;
     if (typeof s.muted === 'boolean') p.muted = s.muted;
     if (typeof s.sharing === 'boolean') p.sharing = s.sharing;
-    io.to('space').emit('player:update', { id: p.id, muted: p.muted, sharing: p.sharing });
+    if (STATES.includes(s.state)) p.state = s.state;
+    if (typeof s.hand === 'boolean') p.hand = s.hand;
+    io.to('space').emit('player:update', { id: p.id, muted: p.muted, sharing: p.sharing, state: p.state, hand: p.hand });
   });
 
-  // Wink: a nudge that lets the other person jump to you. Limited to one per pair every 10s.
-  const lastWink = new Map();
-  socket.on('wink', (to) => {
-    const p = players.get(socket.id);
-    if (!p || !players.has(to) || to === socket.id) return;
+  // Wave: a nudge that lets the other person come to you. Limited to one per pair every 10s.
+  const lastWave = new Map();
+  socket.on('wave', (to, ack) => {
+    const p = players.get(socket.id), target = players.get(to);
+    if (typeof ack !== 'function' || !p || !target || to === socket.id) return;
+    if (target.state === 'dnd') return ack('dnd');
     const now = Date.now();
-    if (now - (lastWink.get(to) || 0) < 10000) return;
-    lastWink.set(to, now);
-    io.to(to).emit('wink', { from: p.id, name: p.name });
+    if (now - (lastWave.get(to) || 0) < 10000) return ack('wait');
+    lastWave.set(to, now);
+    io.to(to).emit('wave', { from: p.id, name: p.name });
+    ack('ok');
+  });
+
+  let lastEmote = 0;
+  socket.on('emote', (e) => {
+    const now = Date.now();
+    if (!players.has(socket.id) || !Number.isInteger(e) || e < 0 || e >= EMOTE_COUNT || now - lastEmote < 200) return;
+    lastEmote = now;
+    socket.to('space').emit('emote', { id: socket.id, e });
   });
 
   // Bounce: a player clicked their own ball. Others see it hop too.

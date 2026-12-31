@@ -31,7 +31,7 @@ const Maker = (() => {
       const d = JSON.parse(localStorage.hovrDraft || 'null'), l = d && d.rev === Extras.office.rev && MAP.clean(d.layout);
       if (l) { draft = l; toast('Picked up the changes you hadn\'t saved'); }
     } catch (e) { /* ignore */ }
-    $('admin').hidden = $('linkCard').hidden = $('decor').hidden = true; canvas.style.cursor = '';
+    $('admin').hidden = $('linkCard').hidden = $('decor').hidden = true; document.body.dataset.cur = '';
     document.body.classList.add('making'); $('maker').hidden = $('makerTop').hidden = false;
     camPad.l = 276; camPad.t = 64; camPad.b = 90; path = null;
     refresh(true);
@@ -39,7 +39,7 @@ const Maker = (() => {
   function close() {
     on = false; stopDrag(); sel = null; localStorage.removeItem('hovrDraft');
     document.body.classList.remove('making'); $('maker').hidden = $('makerTop').hidden = $('makerTools').hidden = true;
-    camPad.l = camPad.t = camPad.b = 0; camOff.x = camOff.y = 0; canvas.style.cursor = '';
+    camPad.l = camPad.t = camPad.b = 0; camOff.x = camOff.y = 0; document.body.dataset.cur = '';
     Extras.apply();
   }
   function save() {
@@ -201,7 +201,7 @@ const Maker = (() => {
       if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 4) pan.moved = true;
       if (pan.moved) { camOff.x = pan.cx - (e.clientX - pan.x) / zoom + innerWidth / (2 * zoom) - me.x; camOff.y = pan.cy - (e.clientY - pan.y) / zoom + innerHeight / (2 * zoom) - me.y; }
     }
-    canvas.style.cursor = drag || (pan && pan.moved) ? 'grabbing' : e.target === canvas ? (pick(world(e)) ? 'grab' : 'default') : '';
+    document.body.dataset.cur = drag || (pan && pan.moved) ? 'grabbing' : e.target === canvas ? (pick(world(e)) ? 'grab' : '') : '';
   });
   addEventListener('pointerup', (e) => {
     if (!on) return;

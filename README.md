@@ -6,7 +6,13 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 - **Open floor:** you hear people inside your dashed circle. They get quieter as they move away, and the call drops when they're out of range.
 - **Rooms** (Meeting Room, Lounge, Focus Room A/B): everyone in the same room hears each other at full volume. Walls block sound, so people outside a room can't hear in, and vice versa.
 - **Screen share:** the 🖥️ button shares your screen with everyone who can hear you. Click a shared screen to see it big.
+- **Sharing sound:** in Chrome or Edge, share a tab with "Also share tab audio" on. On some computers, recent versions can also share the sound of a window or the whole computer; Hovr leaves its own voices out so nobody hears an echo. Firefox and Safari share the picture only.
 - **M** mutes and unmutes you.
+
+## Team features
+- **Emotes:** the 😀 button or keys 1 to 4 float an emote above you. Key 5 raises your hand until you press it again.
+- **Status:** Available, Busy, Away or Do not disturb, shown as a dot by your name. Do not disturb silences everything, blocks waves and turns your mic off.
+- **Wave and find:** in the 👥 list, wave at someone or click their name to walk to them. Clicking the name above someone's head works too.
 
 Audio and screens go directly between browsers (WebRTC). The server only keeps positions and helps browsers find each other.
 

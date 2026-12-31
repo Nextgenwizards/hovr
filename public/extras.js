@@ -67,7 +67,7 @@ const Extras = (() => {
   }
   canvas.addEventListener('click', (e) => {
     $('linkCard').hidden = true;
-    if (!me || Maker.on || onMyBall(e)) return;
+    if (!me || Maker.on || onMyBall(e) || nameAt(e)) return;
     const o = linkedAt(e); if (!o) return;
     const card = $('linkCard'), url = MAP.cleanLink(o.link); if (!url) return;
     card.innerHTML = '';
@@ -77,14 +77,14 @@ const Extras = (() => {
     card.style.left = Math.max(10, Math.min(innerWidth - card.offsetWidth - 10, e.clientX - card.offsetWidth / 2)) + 'px';
     card.style.top = Math.max(10, e.clientY - card.offsetHeight - 14) + 'px';
   });
-  canvas.addEventListener('mousemove', (e) => { if (me && !Maker.on) canvas.style.cursor = linkedAt(e) ? 'pointer' : ''; });
+  canvas.addEventListener('mousemove', (e) => { if (me && !Maker.on && linkedAt(e)) canvas.style.cursor = 'pointer'; });
 
   // ---------- Lounge music (played by the browser, no recording involved) ----------
   const music = {
     on: localStorage.hovrMusic !== 'off', ac: null, out: null, next: 0, bar: 0,
     here() { return !!me && me.room >= 0 && MAP.rooms[me.room].name === 'Lounge'; },
     tick() {
-      const play = music.on && music.here() && speakerOn;
+      const play = music.on && music.here() && !silent(); // quiet with sound off or on do not disturb
       if (play && !music.ac) {
         try { music.ac = new AudioContext(); } catch (e) { return; }
         const lp = music.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
@@ -122,7 +122,7 @@ const Extras = (() => {
   function burst(id) {
     const p = id === me.id ? me : others.get(id); if (!p) return;
     const x = p.rx ?? p.x, y = p.ry ?? p.y, near_ = Math.hypot(me.x - x, me.y - y) < 500;
-    if (near_ && speakerOn) sound('party');
+    if (near_) sound('party');
     if (calm) return toast(`🎉 ${p.name} is celebrating`);
     if (!near_) toast(`🎉 ${p.name} is celebrating`);
     for (let i = 0; i < 110; i++) {
