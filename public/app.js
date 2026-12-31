@@ -81,17 +81,13 @@ $('joinForm').onsubmit = async (e) => {
   const name = $('name').value.trim();
   localStorage.hovrName = name; localStorage.hovrShape = pick.shape; localStorage.hovrColor = pick.color;
 
-  try {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  } catch (err) {
-    micStream = null;
-    toast('No microphone access, so others won\'t hear you. You can still listen.');
-  }
+  const micProblem = await openMic();
 
   socket = io();
   socket.emit('join', { name, shape: pick.shape, color: pick.color, code: $('code').value, desk: Number(localStorage.hovrDesk ?? -1) }, (res) => {
     if (res.error) { $('joinError').textContent = res.error; btn.disabled = false; socket.disconnect(); return; }
     start(res);
+    if (micProblem) toast(micProblem, 9000);
   });
 };
 
@@ -103,20 +99,12 @@ function start(res) {
   locks = res.locks || {};
   for (const p of res.players) if (p.id !== me.id) addOther(p);
   peers = new Peers(socket, me.id, res.iceServers, () => {});
+  build = res.build;
   peers.setMic(micStream);
   peers.onFail = (id) => { const p = others.get(id); toast(`Couldn't connect audio with ${p ? p.name : 'someone'}: your networks block a direct link`); };
-  if (micStream) {
-    try {
-      const ac = new AudioContext();
-      micAnalyser = ac.createAnalyser(); micAnalyser.fftSize = 512;
-      ac.createMediaStreamSource(micStream).connect(micAnalyser);
-    } catch (err) { /* ignore */ }
-  } else {
-    muted = true; $('micBtn').classList.add('off');
-    socket.emit('status', { muted: true });
-  }
+  setMuted(!micStream); // you start unmuted, unless there is no microphone to use
 
-  socket.on('player:join', (p) => { addOther(p); toast(`${p.name} joined`); });
+  socket.on('player:join', (p) => { addOther(p); if (!p.back) toast(`${p.name} joined`); });
   socket.on('player:leave', (id) => { peers.close(id, false); others.delete(id); renderPeople(); });
   socket.on('player:update', (u) => {
     const p = u.id === me.id ? me : others.get(u.id);
@@ -135,10 +123,11 @@ function start(res) {
   socket.on('bounce', (id) => { const p = others.get(id); if (p) p.bounceAt = performance.now(); });
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('locks', (l) => { locks = l; renderBanner(); });
-  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; path = null; toast('That room is locked'); });
+  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; path = null; toast(`That ${pos.what} is locked`); });
   socket.on('kicked', () => { kicked = true; alertCard('You were removed from this office.'); });
   socket.on('disconnect', () => { if (!kicked) toast('Connection lost. Reconnecting…'); });
-  socket.io.on('reconnect', () => location.reload());
+  socket.on('connect', rejoin);
+  socket.on('ice', (list) => { peers.iceServers = list; });
 
   $('join').hidden = true; $('game').hidden = false;
   if (account.role === 'admin') $('adminBtn').hidden = false;
@@ -150,13 +139,41 @@ function start(res) {
   requestAnimationFrame(frame);
 }
 
+// The connection dropped (laptop slept, wifi changed, Hovr was updated) and is back: carry on where
+// you were, with the same mic, status and shared screen, instead of going back to the join screen.
+let build;
+function rejoin() {
+  socket.emit('join', { name: me.name, color: me.color, code: $('code').value, desk: Number(localStorage.hovrDesk ?? -1), prev: me.id, kinds: Object.keys(MAP.CATALOG).length, at: { x: me.x, y: me.y } }, (res) => {
+    if (res.error) return location.reload(); // logged out or removed meanwhile
+    peers.closeAll();
+    peers.myId = res.self.id; peers.iceServers = res.iceServers;
+    others.clear(); near.clear();
+    me.id = res.self.id; me.x = res.self.x; me.y = res.self.y; me.room = res.self.room;
+    desks = res.desks; locks = res.locks; lastSent = ''; lastPod = -2;
+    for (const p of res.players) if (p.id !== me.id) addOther(p);
+    Extras.sync(res);
+    renderBanner(); renderPeople(); updateConnections();
+    toast('Back online');
+    if (res.build !== build) { build = res.build; offerRefresh(); }
+  });
+  socket.emit('status', { muted, sharing: !!screenStream, state: me.state, hand: !!me.hand });
+}
+function offerRefresh() {
+  const card = document.createElement('div'); card.className = 'wave';
+  const text = document.createElement('span'); text.textContent = 'Hovr was updated. Refresh when it suits you.';
+  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Refresh'; go.onclick = () => location.reload();
+  const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Later'; no.onclick = () => card.remove();
+  card.append(text, go, no); $('waves').append(card);
+}
+
 function addOther(p) { p.rx = p.x; p.ry = p.y; p.level = 0; others.set(p.id, p); renderPeople(); }
 
 // ---------- proximity rules ----------
 // Same room: everyone hears everyone at full volume. Open floor: by distance.
-// Someone in a room and someone outside never hear each other (walls block sound).
+// Someone in a room and someone outside never hear each other (walls block sound). A locked desk works the same way.
+function lockedPodAt(p) { const i = MAP.podAt(p.x, p.y); return desks[i] && desks[i].locked ? i : -1; }
 function audibility(p, keepAlive) {
-  if (me.room !== p.room) return 0;
+  if (me.room !== p.room || lockedPodAt(me) !== lockedPodAt(p)) return 0;
   if (me.room >= 0) return 1;
   const d = Math.hypot(me.x - p.x, me.y - p.y);
   if (d > (keepAlive ? DROP : HEAR)) return 0;
@@ -193,7 +210,13 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (!e.shiftKey) keys.delete('shift'); });
 addEventListener('blur', () => keys.clear());
 
-function lockedFor(x, y) { const r = MAP.roomAt(x, y); return r >= 0 && locks[r] && r !== me.room; }
+// 'room' or 'desk' if that spot is locked and you're not already inside, otherwise null.
+function lockedFor(x, y) {
+  const r = MAP.roomAt(x, y);
+  if (r >= 0 && locks[r] && r !== me.room) return 'room';
+  const d = lockedPodAt({ x, y });
+  return d >= 0 && desks[d].email !== account.email && d !== MAP.podAt(me.x, me.y) ? 'desk' : null;
+}
 function blocked(x, y) {
   const T = MAP.T;
   if (lockedFor(x, y)) return true;
@@ -323,15 +346,51 @@ function draw(t) {
 }
 
 // ---------- controls ----------
-function toggleMic() {
-  if (!micStream) return toast('No microphone. Allow it in your browser and rejoin.');
+// Gets the microphone. Returns nothing when it worked, otherwise what to tell the person.
+async function openMic() {
+  if (micStream) return;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    const why = { NotAllowedError: 'Your browser is blocking the microphone. Allow it next to the web address',
+      NotFoundError: 'No microphone was found. Plug one in',
+      NotReadableError: 'Another app may be using your microphone. Close it' }[err.name] || 'The microphone could not start. Check it';
+    return `You're muted. ${why}, then press the mic button.`;
+  }
+  micStream = stream;
+  stream.getAudioTracks()[0].onended = () => { // unplugged, or permission taken away
+    micStream = micAnalyser = null;
+    if (!me) return;
+    peers.setMic(null); setMuted(true);
+    toast("Your microphone stopped, so you're muted. Press the mic button to try again.", 9000);
+  };
+  try {
+    const ac = new AudioContext();
+    micAnalyser = ac.createAnalyser(); micAnalyser.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(micAnalyser);
+  } catch (err) { /* no level ring */ }
+}
+function setMuted(m) {
+  muted = me.muted = m;
+  if (micStream) micStream.getAudioTracks().forEach((tr) => (tr.enabled = !m));
+  $('micBtn').classList.toggle('off', m);
+  socket.emit('status', { muted: m });
+}
+let askingMic = false;
+async function toggleMic() {
   if (muted && isDnd()) return toast('Do not disturb is on. Change your status to talk.');
-  muted = !muted;
-  micStream.getAudioTracks().forEach((tr) => (tr.enabled = !muted));
-  $('micBtn').classList.toggle('off', muted);
+  if (!micStream) {
+    if (askingMic) return;
+    askingMic = true;
+    const problem = await openMic();
+    askingMic = false;
+    if (problem) return toast(problem, 9000);
+    peers.setMic(micStream);
+    if (isDnd()) return setMuted(true); // switched on while the browser was asking
+  }
+  setMuted(!muted);
   sound(muted ? 'micOff' : 'micOn');
-  me.muted = muted;
-  socket.emit('status', { muted });
 }
 $('micBtn').onclick = toggleMic;
 
@@ -440,9 +499,9 @@ function renderPeople() {
   }
 }
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 3500) {
   const el = $('toast'); el.textContent = msg; el.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), ms);
 }
 
 // ---------- waves ----------
@@ -476,7 +535,11 @@ function renderDeskPrompt(pod) {
     b.textContent = 'Give it up'; b.className = 'no';
     b.onclick = () => { socket.emit('desk:release'); localStorage.removeItem('hovrDesk'); };
     const deco = document.createElement('button'); deco.textContent = '🪴 Decorate'; deco.onclick = Extras.decorate;
-    text.append(' ', deco);
+    const lock = document.createElement('button'); lock.textContent = o.locked ? '🔒 Locked' : '🔓 Lock desk';
+    lock.className = o.locked ? 'locked' : '';
+    lock.title = o.locked ? 'Unlock so others can come to your desk' : 'Others can\'t walk in or hear you from outside';
+    lock.onclick = () => socket.emit('desk:lock', !o.locked);
+    text.append(' ', lock, deco);
   } else {
     text.textContent = 'Free desk';
     b.textContent = 'Make this my desk';
@@ -582,7 +645,8 @@ function findPath(fx, fy, tx, ty) {
 canvas.addEventListener('dblclick', (e) => {
   if (!me || onMyBall(e) || nameAt(e)) return;
   const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, T = MAP.T;
-  if (lockedFor(x, y)) return toast('That room is locked');
+  const shut = lockedFor(x, y);
+  if (shut) return toast(`That ${shut} is locked`);
   let gx = Math.floor(x / T), gy = Math.floor(y / T);
   // Clicked on a desk or wall? Aim for the nearest free tile instead.
   outer: for (let r = 0; r <= 3 && !freeTile(gx, gy); r++) {

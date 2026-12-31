@@ -8,7 +8,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const FILE = path.join(DATA_DIR, 'users.json');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const COOKIE = 'hovr_session';
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 365; // starts again on every visit; removing someone or a new password ends it at once
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 let db = { secret: crypto.randomBytes(32).toString('hex'), users: {} };
@@ -100,6 +100,7 @@ function mount(app, { onRemove }) {
 
   app.get('/auth/me', (req, res) => {
     const u = userFromReq(req);
+    if (u) setCookie(res, makeToken(u), SESSION_DAYS * 86400);
     res.json(u ? { email: u.email, role: u.role } : null);
   });
   app.post('/auth/logout', (_req, res) => { setCookie(res, '', 0); res.json({ ok: true }); });

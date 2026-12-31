@@ -35,6 +35,12 @@ const Extras = (() => {
     setInterval(music.tick, 500);
   }
 
+  // Back after a dropped connection: catch up on what changed.
+  function sync(res) {
+    office = res.office;
+    if (Maker.on) Art.set({ desks, decor: office.decor }); else apply();
+  }
+
   // ---------- decorate your desk ----------
   const SLOT_NAMES = { left: 'Left side of desk', right: 'Right side of desk', floorLeft: 'Floor, left', floorRight: 'Floor, right' };
   const NAMES = { bigplant: 'big plant', floorlamp: 'floor lamp' };
@@ -168,5 +174,5 @@ const Extras = (() => {
     c.restore();
   }
 
-  return { start, apply, decorate, over, musicButton: music.button, inLounge: music.here, get office() { return office; } };
+  return { start, sync, apply, decorate, over, musicButton: music.button, inLounge: music.here, get office() { return office; } };
 })();

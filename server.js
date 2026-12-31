@@ -2,6 +2,7 @@
 const express = require('express');
 const http = require('http');
 const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const { Server } = require('socket.io');
 const MAP = require('./public/map.js');
@@ -15,13 +16,17 @@ const SHAPES = ['blob'];
 const STATES = ['available', 'busy', 'away', 'dnd'];
 const EMOTE_COUNT = 4; // floating emotes in public/team.js (the raised hand is part of the status)
 
+// Changes whenever the browser code does, so tabs that stayed open through an update can offer a refresh.
+const PUBLIC = path.join(__dirname, 'public');
+const BUILD = fs.readdirSync(PUBLIC).sort().reduce((h, f) => h.update(fs.readFileSync(path.join(PUBLIC, f))), crypto.createHash('sha256')).digest('hex').slice(0, 12);
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 1e5 });
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '10kb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(PUBLIC));
 auth.mount(app, {
   onRemove: (email) => {
     office.forget(email);
@@ -52,14 +57,25 @@ function iceServers(id) {
 
 const players = new Map(); // socket.id -> player
 const locks = {};           // room index -> true while locked (auto-unlocks when empty)
-const desks = office.desks; // pod index -> { email, name, color }, saved to disk
+const desks = office.desks; // pod index -> { email, name, color, locked }, saved to disk
+const left = new Map();     // email -> where they were when their connection dropped
+const BACK_MS = 2 * 60000;  // coming back within this time, you may return to a locked place you were in
+
+// Is this spot in a locked room, or at someone else's locked desk? Whoever is already inside (`from`) may move around.
+function shut(email, x, y, from) {
+  const room = MAP.roomAt(x, y), pod = MAP.podAt(x, y), own = desks[pod];
+  if (room >= 0 && locks[room] && !(from && MAP.roomAt(from.x, from.y) === room)) return 'room';
+  if (own && own.locked && own.email !== email && !(from && MAP.podAt(from.x, from.y) === pod)) return 'desk';
+  return null;
+}
 
 function claimDesk(p, idx) {
   if (!Number.isInteger(idx) || !MAP.pods[idx]) return false;
   const cur = desks[idx];
   if (cur && cur.email !== p.email) return false;
+  const locked = !!(cur && cur.locked);
   for (const k of Object.keys(desks)) if (desks[k].email === p.email) delete desks[k];
-  desks[idx] = { email: p.email, name: p.name, color: p.color };
+  desks[idx] = { email: p.email, name: p.name, color: p.color, locked };
   office.save();
   return true;
 }
@@ -82,6 +98,11 @@ io.on('connection', (socket) => {
     if (!user) return ack({ error: 'Please log in again' });
     data = data || {};
     if (ACCESS_CODE && !sameCode(data.code || '', ACCESS_CODE)) return ack({ error: 'Wrong access code' });
+    // A tab from before an update that added new kinds of objects can't draw this map. An error here makes it reload.
+    if (data.prev && data.kinds !== Object.keys(MAP.CATALOG).length) return ack({ error: 'Hovr was updated' });
+    // Back after a dropped connection: clear out the old copy of them if it is still standing there.
+    const old = players.get(data.prev);
+    if (old && old.email === user.email) io.sockets.sockets.get(old.id)?.disconnect(true);
     if (players.size >= MAX_PLAYERS) return ack({ error: 'The space is full right now' });
     const name = String(data.name || '').trim().slice(0, 20);
     if (!name) return ack({ error: 'Pick a name' });
@@ -93,12 +114,18 @@ io.on('connection', (socket) => {
       x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
       d: 0, room: -1, muted: false, sharing: false, state: 'available', hand: false,
     };
+    const at = data.at && { x: Number(data.at.x), y: Number(data.at.y) };
+    if (at && at.x >= 0 && at.x <= MAP.width && at.y >= 0 && at.y <= MAP.height) {
+      const was = left.get(p.email);
+      if (!shut(p.email, at.x, at.y, was && Date.now() - was.at < BACK_MS ? was : null)) Object.assign(p, at, { room: MAP.roomAt(at.x, at.y) });
+    }
+    left.delete(p.email);
     players.set(socket.id, p);
     socket.join('space');
     const had = Object.keys(desks).find((k) => desks[k].email === p.email); // re-claiming updates name and colour
     if (claimDesk(p, had === undefined ? data.desk : Number(had))) io.to('space').emit('desks', desks);
-    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, locks, office: office.state(), iceServers: iceServers(socket.id) });
-    socket.to('space').emit('player:join', publicPlayer(p));
+    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, locks, office: office.state(), build: BUILD, iceServers: iceServers(socket.id) });
+    socket.to('space').emit('player:join', { ...publicPlayer(p), back: !!data.at });
   });
 
   socket.on('move', (m) => {
@@ -107,9 +134,9 @@ io.on('connection', (socket) => {
     const x = Number(m.x), y = Number(m.y), d = Number(m.d);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const nx = Math.max(0, Math.min(MAP.width, x)), ny = Math.max(0, Math.min(MAP.height, y));
-    const room = MAP.roomAt(nx, ny);
-    if (room >= 0 && locks[room] && room !== p.room) return socket.emit('snap', { x: p.x, y: p.y });
-    p.x = nx; p.y = ny; p.room = room;
+    const what = shut(p.email, nx, ny, p);
+    if (what) return socket.emit('snap', { x: p.x, y: p.y, what });
+    p.x = nx; p.y = ny; p.room = MAP.roomAt(nx, ny);
     p.d = Number.isFinite(d) ? d : 0;
     moved = true;
   });
@@ -172,6 +199,15 @@ io.on('connection', (socket) => {
     office.save();
     io.to('space').emit('desks', desks);
   });
+  // Lock your own desk. It is looked up by who you are, so nobody can lock or unlock someone else's.
+  socket.on('desk:lock', (locked) => {
+    const p = players.get(socket.id);
+    const mine = p && Object.values(desks).find((d) => d.email === p.email);
+    if (!mine || typeof locked !== 'boolean') return;
+    mine.locked = locked;
+    office.save();
+    io.to('space').emit('desks', desks);
+  });
   // Decorate your own desk. Only you can change yours.
   socket.on('desk:decor', (d) => {
     const p = players.get(socket.id);
@@ -205,9 +241,14 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    const p = players.get(socket.id);
+    if (p) left.set(p.email, { x: p.x, y: p.y, at: Date.now() });
     if (players.delete(socket.id)) io.to('space').emit('player:leave', socket.id);
   });
 });
+
+// The relay logins from iceServers() run out after 12 hours, so people who stay in all day get fresh ones.
+setInterval(() => { for (const id of players.keys()) io.to(id).emit('ice', iceServers(id)); }, 6 * 3600e3);
 
 // Broadcast positions ~15 times a second, only when something moved.
 setInterval(() => {

@@ -7,7 +7,7 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 - **Rooms** (Meeting Room, Lounge, Focus Room A/B): everyone in the same room hears each other at full volume. Walls block sound, so people outside a room can't hear in, and vice versa.
 - **Screen share:** the 🖥️ button shares your screen with everyone who can hear you. Click a shared screen to see it big.
 - **Sharing sound:** in Chrome or Edge, share a tab with "Also share tab audio" on. On some computers, recent versions can also share the sound of a window or the whole computer; Hovr leaves its own voices out so nobody hears an echo. Firefox and Safari share the picture only.
-- **M** mutes and unmutes you.
+- **M** mutes and unmutes you. You start unmuted, unless the browser won't give Hovr the microphone.
 
 ## Team features
 - **Together panel:** when you can hear someone, a panel at the top shows where you are (the room, or whose desk), everyone's ball, who is muted or talking, and shared screens. The two arrow buttons make it smaller or fill the window; Esc leaves the full view.
@@ -20,7 +20,7 @@ Audio and screens go directly between browsers (WebRTC). The server only keeps p
 ## The office map
 - **Map maker** (admins, 🎨 Edit map): drag objects in, move, turn, recolour, stretch or delete them, change floors and the seasonal theme, then **Save for everyone**. It won't save a map that blocks a room, a desk or the entrance. Walls and rooms are fixed.
 - **Links:** select an object in the map maker and paste a link. Clicking that object then offers to open it.
-- **Your desk:** claim one, then **Decorate** it. Desks, decorations and the map are saved in `DATA_DIR/office.json`.
+- **Your desk:** claim one, then **Decorate** it or **Lock** it. While it's locked, nobody else can walk in or hear you from outside. Only its owner can lock or unlock it, admins included, and it stays locked until they unlock it. Desks, decorations and the map are saved in `DATA_DIR/office.json`.
 - **Lounge** plays soft music that each person can switch off. 🎉 throws confetti.
 - **Day and night:** the office follows each person's own computer clock. It dims a little between 5:30 and 8 PM, lamps come on one by one, and it brightens again between 6 and 7:30 AM. Add `?hour=21` to the address to preview another time. The map maker always shows daylight.
 
@@ -53,5 +53,6 @@ Without a TURN server, most people connect fine, but people behind strict office
 
 ## Limits
 - Everyone connects to everyone nearby directly, so a single room works best with up to about 8 to 10 people talking.
+- Staying logged in: a login lasts a year from your last visit, and being idle never ends it. After a dropped connection (sleep, wifi, a server restart) you come back to the same spot on your own.
 - Accounts: only people the admin adds can log in. The admin panel (🛡️) adds people, copies login links, makes other people admins, and removes people (they are kicked out at once). The `ADMIN_EMAIL` person always stays an admin.
 - Desktop browsers only for now (no touch controls). Screen sharing needs Chrome, Edge or Firefox on a computer.
