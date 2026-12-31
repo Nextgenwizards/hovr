@@ -119,7 +119,9 @@ function start(res) {
   socket.on('player:leave', (id) => { peers.close(id, false); others.delete(id); renderPeople(); });
   socket.on('player:update', (u) => {
     const p = u.id === me.id ? me : others.get(u.id);
-    if (p) { p.muted = u.muted; p.sharing = u.sharing; renderPeople(); }
+    if (!p) return;
+    if (p !== me && u.hand && !p.hand) showOnStage(p, HAND);
+    Object.assign(p, u); renderPeople();
   });
   socket.on('positions', (list) => {
     for (const [id, x, y, d, room] of list) {
@@ -128,18 +130,18 @@ function start(res) {
     }
   });
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
-  socket.on('wink', showWink);
+  socket.on('wave', showWave);
   socket.on('bounce', (id) => { const p = others.get(id); if (p) p.bounceAt = performance.now(); });
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('locks', (l) => { locks = l; renderBanner(); });
-  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; toast('That room is locked'); });
+  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; path = null; toast('That room is locked'); });
   socket.on('kicked', () => { kicked = true; alertCard('You were removed from this office.'); });
   socket.on('disconnect', () => { if (!kicked) toast('Connection lost. Reconnecting…'); });
   socket.io.on('reconnect', () => location.reload());
 
   $('join').hidden = true; $('game').hidden = false;
   if (account.role === 'admin') $('adminBtn').hidden = false;
-  resize(); renderPeople();
+  resize(); startTeam(); renderPeople();
   setInterval(tickNetwork, 66);
   setInterval(updateConnections, 300);
   setInterval(renderShares, 500);
@@ -173,7 +175,7 @@ function updateConnections() {
       else if (vol === 0 && connected) peers.close(p.id, true);
     }
     const peer = peers.get(p.id);
-    if (peer) { peer.audioEl.volume = vol; peer.audioEl.muted = !speakerOn; }
+    if (peer) { peer.audioEl.volume = peer.shareEl.volume = vol; peer.audioEl.muted = peer.shareEl.muted = silent(); }
   }
 }
 
@@ -319,10 +321,13 @@ function draw(t) {
     drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving, lift);
     ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
     const label = (pst === 'failed' ? '⚠️ ' : pst === 'connecting' || pst === 'new' ? '⏳ ' : '') + (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
-    const w = ctx.measureText(label).width + 10;
+    const w = ctx.measureText(label).width + 21; // includes the status dot
     ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
     roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 24 - lift);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x + 5, y - 24 - lift);
+    drawStateDot(p, x - w / 2 + 9, y - 28 - lift);
+    p.tag = { x, y: y - 36 - lift, w }; // clickable, see nameAt()
+    drawEmotes(p, x, y - 36 - lift, t);
   }
 }
 
@@ -353,6 +358,7 @@ function drawFurniture(f, T) {
 // ---------- controls ----------
 function toggleMic() {
   if (!micStream) return toast('No microphone. Allow it in your browser and rejoin.');
+  if (muted && isDnd()) return toast('Do not disturb is on. Change your status to talk.');
   muted = !muted;
   micStream.getAudioTracks().forEach((tr) => (tr.enabled = !muted));
   $('micBtn').classList.toggle('off', muted);
@@ -363,6 +369,7 @@ function toggleMic() {
 $('micBtn').onclick = toggleMic;
 
 $('speakerBtn').onclick = () => {
+  if (isDnd()) return toast('Do not disturb is on. Change your status to hear people.');
   speakerOn = !speakerOn;
   $('speakerBtn').classList.toggle('off', !speakerOn);
   $('speakerBtn').textContent = speakerOn ? '🔊' : '🔈';
@@ -372,9 +379,27 @@ $('speakerBtn').onclick = () => {
 $('screenBtn').onclick = async () => {
   if (screenStream) return stopShare();
   if (!navigator.mediaDevices.getDisplayMedia) return toast('Screen sharing isn\'t supported in this browser');
+  // Computer or window sound includes the voices Hovr is playing, which would echo back to
+  // everyone. Only offer it where the browser can leave our own sound out (restrictOwnAudio).
+  const canFilter = !!navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio;
   try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+    screenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 15 },
+      audio: { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      selfBrowserSurface: 'exclude',
+      systemAudio: canFilter ? 'include' : 'exclude',
+      windowAudio: canFilter ? 'window' : 'exclude',
+    });
   } catch (err) { return; }
+  const snd = screenStream.getAudioTracks()[0];
+  if (snd) {
+    snd.contentHint = 'music';
+    const isTab = screenStream.getVideoTracks()[0].getSettings().displaySurface === 'browser';
+    // Asking for the filter isn't enough: some systems accept the request but don't apply it.
+    if (!isTab && !snd.getSettings().restrictOwnAudio) { snd.stop(); screenStream.removeTrack(snd); }
+  }
+  toast(screenStream.getAudioTracks().length ? 'Sharing your screen with sound'
+    : 'Sharing without sound. To include it, share a Chrome or Edge tab with "Also share tab audio" on.');
   const tr = screenStream.getVideoTracks()[0];
   tr.contentHint = 'detail';
   tr.onended = stopShare;
@@ -436,14 +461,12 @@ function renderPeople() {
     const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color;
     const name = document.createElement('span'); name.textContent = p === me ? `${p.name} (you)` : p.name;
     const meta = document.createElement('span'); meta.className = 'meta';
-    meta.textContent = (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
-    row.append(dot, name, meta);
+    meta.textContent = (p.hand ? '✋ ' : '') + (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
+    row.append(dot, name, stateDot(p.state), meta);
     if (p !== me) {
-      const b = document.createElement('button'); b.textContent = '😉 Wink';
-      b.onclick = () => {
-        socket.emit('wink', p.id); toast(`You winked at ${p.name}`);
-        b.disabled = true; setTimeout(() => (b.disabled = false), 10000);
-      };
+      name.className = 'walk'; name.title = `Walk to ${p.name}`; name.onclick = () => walkTo(p.id);
+      const b = document.createElement('button'); b.textContent = '👋 Wave';
+      b.onclick = () => wave(p);
       row.append(b);
     }
     $('people').append(row);
@@ -455,22 +478,23 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3500);
 }
 
-// ---------- winks ----------
-function showWink({ from, name }) {
-  sound('wink');
-  const card = document.createElement('div'); card.className = 'wink';
-  const text = document.createElement('span'); text.textContent = `😉 ${name} winked at you`;
+// ---------- waves ----------
+function showWave({ from, name }) {
+  sound('wave');
+  const card = document.createElement('div'); card.className = 'wave';
+  const text = document.createElement('span'); text.textContent = `👋 ${name} waved at you`;
   const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
   const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Dismiss';
   const close = () => card.remove();
   go.onclick = () => { close(); goTo(from); };
   no.onclick = close;
-  card.append(text, go, no); $('winks').append(card);
+  card.append(text, go, no); $('waves').append(card);
   setTimeout(close, 30000);
 }
 
 // Jump to a free spot right next to someone.
 function goTo(id) {
+  path = null;
   const p = others.get(id);
   if (!p) return toast('They have left');
   if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
@@ -510,6 +534,7 @@ $('deskBtn').onclick = () => {
   const k = myDesk();
   if (k === undefined) return toast('Walk into a free desk and pick "Make this my desk"');
   const d = MAP.pods[k];
+  path = null;
   me.x = (d.x + d.w / 2) * MAP.T; me.y = (d.y + 2) * MAP.T; me.d = -Math.PI / 2;
 };
 
@@ -520,10 +545,10 @@ const TUNES = {
   micOff: [[880, 0], [560, 0.09]],
   near: [[523, 0], [784, 0.11]],
   away: [[587, 0], [392, 0.13]],
-  wink: [[784, 0], [988, 0.1], [1319, 0.2]],
+  wave: [[784, 0], [988, 0.1], [1319, 0.2]],
 };
 function sound(name) {
-  if (!speakerOn) return;
+  if (silent()) return;
   try {
     sfx = sfx || new AudioContext();
     const t0 = sfx.currentTime + 0.01;
@@ -594,7 +619,7 @@ function findPath(fx, fy, tx, ty) {
   return null;
 }
 canvas.addEventListener('dblclick', (e) => {
-  if (!me || onMyBall(e)) return;
+  if (!me || onMyBall(e) || nameAt(e)) return;
   const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, T = MAP.T;
   if (lockedFor(x, y)) return toast('That room is locked');
   let gx = Math.floor(x / T), gy = Math.floor(y / T);

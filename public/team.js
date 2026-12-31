@@ -1,0 +1,165 @@
+// Team features: emotes, raised hand, status, do not disturb, waves, and walking to a teammate.
+// Loaded after app.js and shares its globals (me, others, socket, toast, sound, findPath...).
+const EMOTES = ['👍', '👏', '😂', '❤️', '✋'];
+const HAND = '✋';          // stays up until you lower it; the rest float away
+const EMOTE_MS = 3000;
+const STATES = {
+  available: { label: 'Available', color: '#2fd07f' },
+  busy: { label: 'Busy', color: '#f0444f' },
+  away: { label: 'Away', color: '#f2b92e' },
+  dnd: { label: 'Do not disturb', color: '#f0444f', note: 'No sound, no waves, mic off' },
+};
+const isDnd = () => !!me && me.state === 'dnd';
+const silent = () => !speakerOn || isDnd();
+
+// ---------- emotes ----------
+function sendEmote(e) {
+  if (!me) return;
+  if (e === HAND) {
+    me.hand = !me.hand;
+    socket.emit('status', { hand: me.hand });
+    renderHand(); renderPeople();
+    if (me.hand) showOnStage(me, HAND);
+    return;
+  }
+  const now = performance.now();
+  if (now - (sendEmote.last || 0) < 250) return; // the server drops faster ones too
+  sendEmote.last = now;
+  socket.emit('emote', EMOTES.indexOf(e));
+  showEmote(me, e);
+}
+function showEmote(p, e) {
+  p.emotes = (p.emotes || []).slice(-7);
+  p.emotes.push({ e, at: performance.now(), dx: Math.random() * 20 - 10 });
+  showOnStage(p, e);
+}
+// The big screen-share view covers the office, so show reactions from this conversation on it too.
+function showOnStage(p, e) {
+  if (!$('stage').hidden && (p === me || audibility(p, true) > 0)) {
+    const el = document.createElement('div'); el.className = 'stageEmote';
+    el.style.left = `${15 + Math.random() * 70}%`;
+    const big = document.createElement('b'); big.textContent = e;
+    const who = document.createElement('span'); who.textContent = p === me ? 'You' : p.name;
+    el.append(big, who); $('stage').append(el);
+    setTimeout(() => el.remove(), EMOTE_MS);
+  }
+}
+for (const box of document.querySelectorAll('.emotes')) {
+  EMOTES.forEach((e, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = e;
+    b.title = e === HAND ? `Raise or lower your hand (${i + 1})` : `Press ${i + 1}`;
+    if (e === HAND) b.className = 'hand';
+    b.onclick = () => sendEmote(e);
+    box.append(b);
+  });
+}
+function renderHand() { for (const b of document.querySelectorAll('.emotes .hand')) b.classList.toggle('on', !!me.hand); }
+addEventListener('keydown', (e) => {
+  if (!me || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const i = Number(e.key) - 1;
+  if (EMOTES[i]) sendEmote(EMOTES[i]);
+});
+
+// Drawn above each name label. `top` is the top edge of the label.
+function drawEmotes(p, x, top, t) {
+  ctx.textAlign = 'center'; ctx.fillStyle = '#000';
+  if (p.hand) { ctx.font = '20px system-ui'; ctx.fillText(HAND, x + Math.sin(t / 250) * 2, top - 5); }
+  if (!p.emotes) return;
+  p.emotes = p.emotes.filter((m) => t - m.at < EMOTE_MS);
+  ctx.font = '22px system-ui';
+  for (const m of p.emotes) {
+    const k = Math.max(0, (t - m.at) / EMOTE_MS);
+    ctx.globalAlpha = Math.min(1, (1 - k) * 2.5);
+    ctx.fillText(m.e, x + m.dx + Math.sin(k * 8) * 4, top - (p.hand ? 28 : 6) - k * 46);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- status ----------
+function drawStateDot(p, x, y) {
+  const s = STATES[p.state] || STATES.available;
+  ctx.fillStyle = s.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (p.state === 'dnd') { ctx.fillStyle = '#fff'; ctx.fillRect(x - 2, y - 0.7, 4, 1.4); }
+}
+function stateDot(state) {
+  const d = document.createElement('i'); d.className = 'state ' + (STATES[state] ? state : 'available');
+  d.title = (STATES[state] || STATES.available).label;
+  return d;
+}
+function setState(state) {
+  const wasDnd = isDnd();
+  if (state === 'dnd' && !muted) toggleMic();   // turn the mic off before going silent
+  me.state = state;
+  socket.emit('status', { state });
+  if (wasDnd && state !== 'dnd' && micStream) toast('You can hear people again. Your mic is still off.');
+  $('speakerBtn').classList.toggle('off', silent());
+  updateConnections(); renderState(); renderPeople();
+}
+function renderState() {
+  $('statusBtn').replaceChildren(stateDot(me.state));
+  $('statusBtn').title = `Status: ${STATES[me.state].label}`;
+  $('statusMenu').replaceChildren(...Object.entries(STATES).map(([k, s]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = k === me.state ? 'on' : '';
+    const text = document.createElement('span'); text.textContent = s.label;
+    if (s.note) { const n = document.createElement('small'); n.textContent = s.note; text.append(n); }
+    b.append(stateDot(k), text);
+    b.onclick = () => { $('statusMenu').hidden = true; setState(k); };
+    return b;
+  }));
+}
+
+// Popups above the bar: one open at a time, closed by a click elsewhere.
+for (const [btn, menu] of [['emoteBtn', 'emoteMenu'], ['statusBtn', 'statusMenu']]) {
+  $(btn).onclick = () => { $(menu).hidden = !$(menu).hidden; };
+  addEventListener('pointerdown', (e) => { if (!$(menu).contains(e.target) && !$(btn).contains(e.target)) $(menu).hidden = true; });
+}
+
+// ---------- waves ----------
+function wave(p) {
+  socket.emit('wave', p.id, (r) => {
+    if (r === 'dnd') toast(`${p.name} is on do not disturb, so your wave wasn't sent`);
+    else if (r === 'wait') toast(`You just waved at ${p.name}`);
+    else if (r === 'ok') toast(`You waved at ${p.name}`);
+  });
+}
+
+// ---------- walk to a teammate ----------
+function walkTo(id) {
+  const p = others.get(id), T = MAP.T;
+  if (!p) return toast('They have left');
+  if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
+  if (me.room === p.room && Math.hypot(me.x - p.x, me.y - p.y) < 50) return toast(`You're already next to ${p.name}`);
+  const px = Math.floor(p.x / T), py = Math.floor(p.y / T), room = MAP.roomAt(p.x, p.y);
+  // Free tiles around them, on their side of any wall, nearest first.
+  const spots = [];
+  for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) {
+    const x = px + ox, y = py + oy;
+    if ((ox || oy) && freeTile(x, y) && MAP.roomAt((x + 0.5) * T, (y + 0.5) * T) === room) spots.push([x, y, Math.hypot(ox, oy)]);
+  }
+  spots.sort((a, b) => a[2] - b[2]);
+  for (const [x, y] of spots) {
+    const tiles = findPath(Math.floor(me.x / T), Math.floor(me.y / T), x, y);
+    if (!tiles) continue;
+    path = tiles.slice(1).map(([tx, ty]) => [(tx + 0.5) * T, (ty + 0.5) * T]);
+    if (!path.length) path = null;
+    return toast(`Walking to ${p.name}`);
+  }
+  toast(`Can't get to ${p.name}`);
+}
+// The teammate whose name label is under the pointer, if any.
+function nameAt(e) {
+  const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom;
+  return [...others.values()].find((p) => p.tag && Math.abs(x - p.tag.x) <= p.tag.w / 2 && y >= p.tag.y && y <= p.tag.y + 16);
+}
+canvas.addEventListener('click', (e) => {
+  if (!me || onMyBall(e)) return;
+  const p = nameAt(e);
+  if (p && e.detail < 2) walkTo(p.id);
+});
+canvas.addEventListener('mousemove', (e) => { if (me) canvas.style.cursor = nameAt(e) ? 'pointer' : ''; });
+
+function startTeam() {
+  socket.on('emote', ({ id, e }) => { const p = others.get(id); if (p && EMOTES[e]) showEmote(p, EMOTES[e]); });
+  renderState();
+}

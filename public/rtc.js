@@ -1,7 +1,7 @@
 // Peer-to-peer audio + screen share. One connection per nearby person.
 // The person with the smaller id always makes the offer, so offers never collide.
-// Every connection carries one audio and one video slot from the start; screen
-// sharing just puts a track into the video slot (no renegotiation needed).
+// Every connection carries a voice, a video and a shared-sound slot from the start, in
+// that order; screen sharing just puts tracks into the last two (no renegotiation needed).
 class Peers {
   constructor(socket, myId, iceServers, onChange) {
     this.socket = socket; this.myId = myId; this.iceServers = iceServers; this.onChange = onChange;
@@ -16,14 +16,19 @@ class Peers {
   open(id) {
     if (this.map.has(id)) return this.map.get(id);
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
-    const p = { id, pc, audioEl: new Audio(), video: null, level: 0, analyser: null, queue: Promise.resolve(), audioTx: null, videoTx: null };
-    p.audioEl.autoplay = true;
+    const p = { id, pc, audioEl: new Audio(), shareEl: new Audio(), video: null, level: 0, analyser: null, queue: Promise.resolve(), audioTx: null, videoTx: null, shareTx: null };
+    p.audioEl.autoplay = p.shareEl.autoplay = true;
     this.map.set(id, p);
 
     pc.onicecandidate = (e) => e.candidate && this.send(id, { candidate: e.candidate });
     pc.ontrack = (e) => {
       if (e.track.kind === 'audio') {
         const stream = new MediaStream([e.track]);
+        if (this.audioSlots(pc)[1] === e.transceiver) { // sound of their shared screen
+          p.shareEl.srcObject = stream;
+          p.shareEl.play().catch(() => {});
+          return;
+        }
         p.audioEl.srcObject = stream;
         p.audioEl.play().catch(() => {});
         this.watchLevel(p, stream);
@@ -51,16 +56,21 @@ class Peers {
     if (this.myId < id) {
       p.audioTx = pc.addTransceiver('audio', { direction: 'sendrecv' });
       p.videoTx = pc.addTransceiver('video', { direction: 'sendrecv' });
+      p.shareTx = pc.addTransceiver('audio', { direction: 'sendrecv' });
       this.attachTracks(p);
     }
     return p;
   }
 
+  audioSlots(pc) { return pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio'); }
+
   attachTracks(p) {
     const micTrack = this.mic && this.mic.getAudioTracks()[0];
     const scrTrack = this.screen && this.screen.getVideoTracks()[0];
+    const sndTrack = this.screen && this.screen.getAudioTracks()[0];
     if (p.audioTx) p.audioTx.sender.replaceTrack(micTrack || null).catch(() => {});
     if (p.videoTx) p.videoTx.sender.replaceTrack(scrTrack || null).catch(() => {});
+    if (p.shareTx) p.shareTx.sender.replaceTrack(sndTrack || null).catch(() => {});
   }
 
   close(id, notify) {
@@ -68,7 +78,7 @@ class Peers {
     if (!p) return;
     this.map.delete(id);
     p.pc.close();
-    p.audioEl.srcObject = null;
+    p.audioEl.srcObject = p.shareEl.srcObject = null;
     if (notify) this.send(id, { bye: true });
     this.onChange();
   }
@@ -88,9 +98,9 @@ class Peers {
       if (description.type === 'offer') {
         // Answerer: take over the offerer's audio/video slots and send our tracks on them.
         const trs = pc.getTransceivers();
-        p.audioTx = p.audioTx || trs.find((t) => t.receiver.track.kind === 'audio');
+        [p.audioTx, p.shareTx] = this.audioSlots(pc);
         p.videoTx = p.videoTx || trs.find((t) => t.receiver.track.kind === 'video');
-        for (const t of [p.audioTx, p.videoTx]) if (t) t.direction = 'sendrecv';
+        for (const t of [p.audioTx, p.videoTx, p.shareTx]) if (t) t.direction = 'sendrecv';
         this.attachTracks(p);
         await pc.setLocalDescription();
         this.send(p.id, { description: pc.localDescription });
