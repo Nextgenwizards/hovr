@@ -4,13 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hovr</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <!-- Join screen -->
   <div id="join" class="screen">
     <form id="emailForm" class="card" hidden>
-      <h1>hovr</h1>
+      <h1><img src="logo.svg" alt="hovr"></h1>
       <p class="sub">Log in to your office.</p>
       <label>Email<input id="email" type="email" autocomplete="email" required></label>
       <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
@@ -19,14 +21,14 @@
       <small style="color:#889">No account or forgot your password? Ask your admin for a link.</small>
     </form>
     <form id="codeForm" class="card" hidden>
-      <h1>hovr</h1>
+      <h1><img src="logo.svg" alt="hovr"></h1>
       <p class="sub">Welcome, <b id="codeEmail"></b>! Choose a password for Hovr.</p>
       <label>New password<input id="newPass" type="password" autocomplete="new-password" minlength="8" required></label>
       <button type="submit" class="primary">Set password and enter</button>
       <p id="codeError" class="error"></p>
     </form>
     <form id="joinForm" class="card" hidden>
-      <h1>hovr</h1>
+      <h1><img src="logo.svg" alt="hovr"></h1>
       <p class="sub">Your virtual office. Walk up to someone to talk.<br><small>Logged in as <b id="whoami"></b> · <a href="#" id="logout" class="link">Log out</a></small></p>
       <label>Name<input id="name" maxlength="20" autocomplete="nickname" required></label>
       <canvas id="preview" width="120" height="80"></canvas>
