@@ -6,11 +6,14 @@ const path = require('path');
 const { Server } = require('socket.io');
 const MAP = require('./public/map.js');
 const auth = require('./auth');
+const office = require('./office'); // saved layout, desks and decorations
 
 const PORT = process.env.PORT || 3000;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 50;
 const SHAPES = ['blob'];
+const STATES = ['available', 'busy', 'away', 'dnd'];
+const EMOTE_COUNT = 4; // floating emotes in public/team.js (the raised hand is part of the status)
 
 const app = express();
 const server = http.createServer(app);
@@ -21,6 +24,8 @@ app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 auth.mount(app, {
   onRemove: (email) => {
+    office.forget(email);
+    io.to('space').emit('desks', desks);
     for (const [id, p] of players) if (p.email === email) {
       const s = io.sockets.sockets.get(id);
       if (s) { s.emit('kicked'); s.disconnect(true); }
@@ -47,21 +52,22 @@ function iceServers(id) {
 
 const players = new Map(); // socket.id -> player
 const locks = {};           // room index -> true while locked (auto-unlocks when empty)
-const desks = {};           // pod index -> { name, color } (kept until the server restarts)
+const desks = office.desks; // pod index -> { email, name, color }, saved to disk
 
 function claimDesk(p, idx) {
-  if (!Number.isInteger(idx) || idx < 0 || idx >= MAP.pods.length) return false;
+  if (!Number.isInteger(idx) || !MAP.pods[idx]) return false;
   const cur = desks[idx];
   if (cur && cur.email !== p.email) return false;
   for (const k of Object.keys(desks)) if (desks[k].email === p.email) delete desks[k];
   desks[idx] = { email: p.email, name: p.name, color: p.color };
+  office.save();
   return true;
 }
 let moved = false;
 
 function publicPlayer(p) {
-  const { id, name, shape, color, x, y, d, room, muted, sharing } = p;
-  return { id, name, shape, color, x, y, d, room, muted, sharing };
+  const { id, name, shape, color, x, y, d, room, muted, sharing, state, hand } = p;
+  return { id, name, shape, color, x, y, d, room, muted, sharing, state, hand };
 }
 function sameCode(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
@@ -85,13 +91,13 @@ io.on('connection', (socket) => {
     const p = {
       id: socket.id, email: user.email, name, shape, color,
       x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
-      d: 0, room: -1, muted: false, sharing: false,
+      d: 0, room: -1, muted: false, sharing: false, state: 'available', hand: false,
     };
     players.set(socket.id, p);
     socket.join('space');
-    const hadDesk = Object.keys(desks).some((k) => desks[k].email === p.email);
-    if (!hadDesk && claimDesk(p, data.desk)) io.to('space').emit('desks', desks);
-    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, locks, iceServers: iceServers(socket.id) });
+    const had = Object.keys(desks).find((k) => desks[k].email === p.email); // re-claiming updates name and colour
+    if (claimDesk(p, had === undefined ? data.desk : Number(had))) io.to('space').emit('desks', desks);
+    ack({ self: publicPlayer(p), players: [...players.values()].map(publicPlayer), desks, locks, office: office.state(), iceServers: iceServers(socket.id) });
     socket.to('space').emit('player:join', publicPlayer(p));
   });
 
@@ -113,18 +119,30 @@ io.on('connection', (socket) => {
     if (!p || !s) return;
     if (typeof s.muted === 'boolean') p.muted = s.muted;
     if (typeof s.sharing === 'boolean') p.sharing = s.sharing;
-    io.to('space').emit('player:update', { id: p.id, muted: p.muted, sharing: p.sharing });
+    if (STATES.includes(s.state)) p.state = s.state;
+    if (typeof s.hand === 'boolean') p.hand = s.hand;
+    io.to('space').emit('player:update', { id: p.id, muted: p.muted, sharing: p.sharing, state: p.state, hand: p.hand });
   });
 
-  // Wink: a nudge that lets the other person jump to you. Limited to one per pair every 10s.
-  const lastWink = new Map();
-  socket.on('wink', (to) => {
-    const p = players.get(socket.id);
-    if (!p || !players.has(to) || to === socket.id) return;
+  // Wave: a nudge that lets the other person come to you. Limited to one per pair every 10s.
+  const lastWave = new Map();
+  socket.on('wave', (to, ack) => {
+    const p = players.get(socket.id), target = players.get(to);
+    if (typeof ack !== 'function' || !p || !target || to === socket.id) return;
+    if (target.state === 'dnd') return ack('dnd');
     const now = Date.now();
-    if (now - (lastWink.get(to) || 0) < 10000) return;
-    lastWink.set(to, now);
-    io.to(to).emit('wink', { from: p.id, name: p.name });
+    if (now - (lastWave.get(to) || 0) < 10000) return ack('wait');
+    lastWave.set(to, now);
+    io.to(to).emit('wave', { from: p.id, name: p.name });
+    ack('ok');
+  });
+
+  let lastEmote = 0;
+  socket.on('emote', (e) => {
+    const now = Date.now();
+    if (!players.has(socket.id) || !Number.isInteger(e) || e < 0 || e >= EMOTE_COUNT || now - lastEmote < 200) return;
+    lastEmote = now;
+    socket.to('space').emit('emote', { id: socket.id, e });
   });
 
   // Bounce: a player clicked their own ball. Others see it hop too.
@@ -151,7 +169,34 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p) return;
     for (const k of Object.keys(desks)) if (desks[k].email === p.email) delete desks[k];
+    office.save();
     io.to('space').emit('desks', desks);
+  });
+  // Decorate your own desk. Only you can change yours.
+  socket.on('desk:decor', (d) => {
+    const p = players.get(socket.id);
+    if (p && office.setDecor(p.email, d)) io.to('space').emit('decor', office.state().decor);
+  });
+
+  // Map maker: an admin saves the whole layout and everyone gets it.
+  socket.on('layout:save', (m, ack) => {
+    if (typeof ack !== 'function' || !m || !players.has(socket.id)) return;
+    const user = auth.readToken(auth.cookieFrom(socket.handshake.headers.cookie)); // checked again on every save
+    if (!user || user.role !== 'admin') return ack({ error: 'Only admins can change the map' });
+    const error = office.saveLayout(m.layout, m.rev);
+    if (error) return ack({ error });
+    const { layout, rev } = office.state();
+    ack({ ok: true, rev });
+    socket.to('space').emit('layout', { layout, rev });
+  });
+
+  // Confetti for wins, seen by everyone. Limited to one every 3 seconds per person.
+  let lastConfetti = 0;
+  socket.on('confetti', () => {
+    const now = Date.now();
+    if (!players.has(socket.id) || now - lastConfetti < 3000) return;
+    lastConfetti = now;
+    io.to('space').emit('confetti', socket.id);
   });
 
   socket.on('signal', (msg) => {

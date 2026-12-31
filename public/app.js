@@ -14,6 +14,7 @@ const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
 let kicked = false;
 const camOff = { x: 0, y: 0 };
+const camPad = { l: 0, t: 0, b: 0 }; // room for the map maker's panels
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
 let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
 
@@ -119,7 +120,9 @@ function start(res) {
   socket.on('player:leave', (id) => { peers.close(id, false); others.delete(id); renderPeople(); });
   socket.on('player:update', (u) => {
     const p = u.id === me.id ? me : others.get(u.id);
-    if (p) { p.muted = u.muted; p.sharing = u.sharing; renderPeople(); }
+    if (!p) return;
+    if (p !== me && u.hand && !p.hand) showOnStage(p, HAND);
+    Object.assign(p, u); renderPeople();
   });
   socket.on('positions', (list) => {
     for (const [id, x, y, d, room] of list) {
@@ -128,18 +131,19 @@ function start(res) {
     }
   });
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
-  socket.on('wink', showWink);
+  socket.on('wave', showWave);
   socket.on('bounce', (id) => { const p = others.get(id); if (p) p.bounceAt = performance.now(); });
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('locks', (l) => { locks = l; renderBanner(); });
-  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; toast('That room is locked'); });
+  socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; path = null; toast('That room is locked'); });
   socket.on('kicked', () => { kicked = true; alertCard('You were removed from this office.'); });
   socket.on('disconnect', () => { if (!kicked) toast('Connection lost. Reconnecting…'); });
   socket.io.on('reconnect', () => location.reload());
 
   $('join').hidden = true; $('game').hidden = false;
   if (account.role === 'admin') $('adminBtn').hidden = false;
-  resize(); renderPeople();
+  resize(); startTeam(); renderPeople();
+  Extras.start(res);
   setInterval(tickNetwork, 66);
   setInterval(updateConnections, 300);
   setInterval(renderShares, 500);
@@ -173,7 +177,7 @@ function updateConnections() {
       else if (vol === 0 && connected) peers.close(p.id, true);
     }
     const peer = peers.get(p.id);
-    if (peer) { peer.audioEl.volume = vol; peer.audioEl.muted = !speakerOn; }
+    if (peer) { peer.audioEl.volume = peer.shareEl.volume = vol; peer.audioEl.muted = peer.shareEl.muted = silent(); }
   }
 }
 
@@ -258,44 +262,17 @@ function draw(t) {
   const vw = canvas.width / s, vh = canvas.height / s;
   if (moving) { camOff.x *= 0.9; camOff.y *= 0.9; } // drift back to following you once you move
   let cx = me.x + camOff.x - vw / 2, cy = me.y + camOff.y - vh / 2;
-  cx = vw > MAP.width ? (MAP.width - vw) / 2 : Math.max(0, Math.min(MAP.width - vw, cx));
-  cy = vh > MAP.height ? (MAP.height - vh) / 2 : Math.max(0, Math.min(MAP.height - vh, cy));
+  const pl = camPad.l / zoom, pt = camPad.t / zoom, pb = camPad.b / zoom;
+  cx = vw - pl > MAP.width ? (MAP.width - vw - pl) / 2 : Math.max(-pl, Math.min(MAP.width - vw, cx));
+  cy = vh - pt - pb > MAP.height ? (MAP.height - vh - pt + pb) / 2 : Math.max(-pt, Math.min(MAP.height - vh + pb, cy));
 
   cam.x = cx; cam.y = cy;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1d2030'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
 
-  // floor
-  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, MAP.width, MAP.height);
-  ctx.strokeStyle = 'rgba(0,0,0,.035)'; ctx.lineWidth = 1;
-  for (let x = 0; x <= MAP.COLS; x++) { ctx.beginPath(); ctx.moveTo(x * T, 0); ctx.lineTo(x * T, MAP.height); ctx.stroke(); }
-  for (let y = 0; y <= MAP.ROWS; y++) { ctx.beginPath(); ctx.moveTo(0, y * T); ctx.lineTo(MAP.width, y * T); ctx.stroke(); }
-  for (const r of MAP.rooms) {
-    ctx.fillStyle = r.floor; ctx.fillRect(r.x * T, r.y * T, r.w * T, r.h * T);
-    ctx.fillStyle = 'rgba(40,44,70,.35)'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText((locks[MAP.rooms.indexOf(r)] ? '🔒 ' : '') + r.name.toUpperCase(), (r.x + r.w / 2) * T, (r.y + r.h - 2) * T + 8);
-  }
-  // rug in the middle
-  ctx.fillStyle = 'rgba(91,141,239,.10)';
-  for (const g of MAP.rugs) { roundRect(ctx, g.x * T, g.y * T, g.w * T, g.h * T, 24); ctx.fill(); }
-
-  // personal desk pods
-  for (let i = 0; i < MAP.pods.length; i++) {
-    const d = MAP.pods[i], o = desks[i], x = d.x * T, y = d.y * T, w = d.w * T, h = d.h * T;
-    ctx.fillStyle = o ? o.color + '22' : 'rgba(0,0,0,.025)';
-    roundRect(ctx, x + 4, y + 2, w - 8, h - 6, 10); ctx.fill();
-    ctx.strokeStyle = o ? o.color + '88' : 'rgba(40,44,70,.12)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
-    ctx.fillStyle = o ? o.color : 'rgba(40,44,70,.3)';
-    ctx.fillText(o ? `${o.name}'s desk` : 'Free desk', x + w / 2, y + h - 12);
-  }
-
-  // walls + furniture
-  for (let y = 0; y < MAP.ROWS; y++) for (let x = 0; x < MAP.COLS; x++) {
-    if (MAP.grid[y][x] === 1) { ctx.fillStyle = '#3a3f5c'; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#4a5072'; ctx.fillRect(x * T, y * T, T, 6); }
-  }
-  for (const f of MAP.furniture) drawFurniture(f, T);
+  Art.drawFloorplan(ctx, cx, cy, vw, vh, s);
+  Art.drawSigns(ctx, locks);
 
   // my hearing range on the open floor
   if (me.room < 0) {
@@ -307,8 +284,10 @@ function draw(t) {
   // avatars, sorted by y for overlap
   const list = [...others.values()].map((p) => ({ p, x: p.rx, y: p.ry, mine: false }));
   list.push({ p: me, x: me.x, y: me.y, mine: true });
+  list.push(...Art.inFront(list));
   list.sort((a, b) => a.y - b.y);
-  for (const { p, x, y, mine } of list) {
+  for (const { p, x, y, mine, obj } of list) {
+    if (obj) { Art.drawObject(ctx, obj); continue; }
     const pst = !mine && peers.get(p.id) && peers.get(p.id).pc.connectionState;
     const connected = mine || pst === 'connected';
     if (p.level > 0.03 && !p.muted) {
@@ -319,40 +298,21 @@ function draw(t) {
     drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving, lift);
     ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
     const label = (pst === 'failed' ? '⚠️ ' : pst === 'connecting' || pst === 'new' ? '⏳ ' : '') + (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
-    const w = ctx.measureText(label).width + 10;
+    const w = ctx.measureText(label).width + 21; // includes the status dot
     ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
     roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 24 - lift);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x + 5, y - 24 - lift);
+    drawStateDot(p, x - w / 2 + 9, y - 28 - lift);
+    p.tag = { x, y: y - 36 - lift, w }; // clickable, see nameAt()
+    drawEmotes(p, x, y - 36 - lift, t);
   }
-}
-
-function drawFurniture(f, T) {
-  const x = f.x * T, y = f.y * T, w = f.w * T, h = f.h * T;
-  if (f.type === 'plant') {
-    ctx.fillStyle = '#b5835a'; ctx.fillRect(x + 9, y + 18, 14, 12);
-    ctx.fillStyle = '#3c9a5f'; ctx.beginPath(); ctx.arc(x + 16, y + 14, 11, 0, 7); ctx.fill();
-    ctx.fillStyle = '#56b878'; ctx.beginPath(); ctx.arc(x + 12, y + 11, 6, 0, 7); ctx.fill();
-  } else if (f.type === 'sofa') {
-    ctx.fillStyle = '#c8705a'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 8); ctx.fill();
-    ctx.fillStyle = '#e08a72'; roundRect(ctx, x + 6, y + 8, w - 12, h - 14, 5); ctx.fill();
-  } else if (f.type === 'pdesk') {
-    ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 4, w - 4, h - 6, 4); ctx.fill();
-    ctx.fillStyle = '#2f3450'; ctx.fillRect(x + w / 2 - 14, y + 6, 28, 12);
-    ctx.fillStyle = '#56b878'; ctx.beginPath(); ctx.arc(x + 12, y + 14, 5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#4a5072'; ctx.beginPath(); ctx.arc(x + w / 2, y + h + 12, 7, 0, 7); ctx.fill();
-  } else if (f.type === 'desk') {
-    ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 4); ctx.fill();
-    ctx.fillStyle = '#2f3450';
-    for (let i = 0; i < f.w - 1; i += 2) ctx.fillRect(x + i * T + 14, y + 10, 22, 14);
-  } else {
-    ctx.fillStyle = '#a77b4f'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 10); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.12)'; roundRect(ctx, x + 6, y + 6, w - 12, h - 12, 8); ctx.fill();
-  }
+  Extras.over(ctx, t);
 }
 
 // ---------- controls ----------
 function toggleMic() {
   if (!micStream) return toast('No microphone. Allow it in your browser and rejoin.');
+  if (muted && isDnd()) return toast('Do not disturb is on. Change your status to talk.');
   muted = !muted;
   micStream.getAudioTracks().forEach((tr) => (tr.enabled = !muted));
   $('micBtn').classList.toggle('off', muted);
@@ -363,6 +323,7 @@ function toggleMic() {
 $('micBtn').onclick = toggleMic;
 
 $('speakerBtn').onclick = () => {
+  if (isDnd()) return toast('Do not disturb is on. Change your status to hear people.');
   speakerOn = !speakerOn;
   $('speakerBtn').classList.toggle('off', !speakerOn);
   $('speakerBtn').textContent = speakerOn ? '🔊' : '🔈';
@@ -372,9 +333,27 @@ $('speakerBtn').onclick = () => {
 $('screenBtn').onclick = async () => {
   if (screenStream) return stopShare();
   if (!navigator.mediaDevices.getDisplayMedia) return toast('Screen sharing isn\'t supported in this browser');
+  // Computer or window sound includes the voices Hovr is playing, which would echo back to
+  // everyone. Only offer it where the browser can leave our own sound out (restrictOwnAudio).
+  const canFilter = !!navigator.mediaDevices.getSupportedConstraints().restrictOwnAudio;
   try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+    screenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 15 },
+      audio: { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      selfBrowserSurface: 'exclude',
+      systemAudio: canFilter ? 'include' : 'exclude',
+      windowAudio: canFilter ? 'window' : 'exclude',
+    });
   } catch (err) { return; }
+  const snd = screenStream.getAudioTracks()[0];
+  if (snd) {
+    snd.contentHint = 'music';
+    const isTab = screenStream.getVideoTracks()[0].getSettings().displaySurface === 'browser';
+    // Asking for the filter isn't enough: some systems accept the request but don't apply it.
+    if (!isTab && !snd.getSettings().restrictOwnAudio) { snd.stop(); screenStream.removeTrack(snd); }
+  }
+  toast(screenStream.getAudioTracks().length ? 'Sharing your screen with sound'
+    : 'Sharing without sound. To include it, share a Chrome or Edge tab with "Also share tab audio" on.');
   const tr = screenStream.getVideoTracks()[0];
   tr.contentHint = 'detail';
   tr.onended = stopShare;
@@ -436,14 +415,12 @@ function renderPeople() {
     const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color;
     const name = document.createElement('span'); name.textContent = p === me ? `${p.name} (you)` : p.name;
     const meta = document.createElement('span'); meta.className = 'meta';
-    meta.textContent = (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
-    row.append(dot, name, meta);
+    meta.textContent = (p.hand ? '✋ ' : '') + (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
+    row.append(dot, name, stateDot(p.state), meta);
     if (p !== me) {
-      const b = document.createElement('button'); b.textContent = '😉 Wink';
-      b.onclick = () => {
-        socket.emit('wink', p.id); toast(`You winked at ${p.name}`);
-        b.disabled = true; setTimeout(() => (b.disabled = false), 10000);
-      };
+      name.className = 'walk'; name.title = `Walk to ${p.name}`; name.onclick = () => walkTo(p.id);
+      const b = document.createElement('button'); b.textContent = '👋 Wave';
+      b.onclick = () => wave(p);
       row.append(b);
     }
     $('people').append(row);
@@ -455,22 +432,23 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3500);
 }
 
-// ---------- winks ----------
-function showWink({ from, name }) {
-  sound('wink');
-  const card = document.createElement('div'); card.className = 'wink';
-  const text = document.createElement('span'); text.textContent = `😉 ${name} winked at you`;
+// ---------- waves ----------
+function showWave({ from, name }) {
+  sound('wave');
+  const card = document.createElement('div'); card.className = 'wave';
+  const text = document.createElement('span'); text.textContent = `👋 ${name} waved at you`;
   const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
   const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Dismiss';
   const close = () => card.remove();
   go.onclick = () => { close(); goTo(from); };
   no.onclick = close;
-  card.append(text, go, no); $('winks').append(card);
+  card.append(text, go, no); $('waves').append(card);
   setTimeout(close, 30000);
 }
 
 // Jump to a free spot right next to someone.
 function goTo(id) {
+  path = null;
   const p = others.get(id);
   if (!p) return toast('They have left');
   if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
@@ -489,6 +467,7 @@ function myDesk() { return Object.keys(desks).find((k) => desks[k].email === acc
 
 function renderDeskPrompt(pod) {
   const el = $('deskPrompt'); el.innerHTML = ''; el.hidden = true;
+  if (pod < 0 || !desks[pod] || desks[pod].email !== account.email) $('decor').hidden = true;
   if (pod < 0) return;
   const o = desks[pod], mine = o && o.email === account.email;
   if (o && !mine) return;
@@ -498,6 +477,8 @@ function renderDeskPrompt(pod) {
     text.textContent = 'Your desk';
     b.textContent = 'Give it up'; b.className = 'no';
     b.onclick = () => { socket.emit('desk:release'); localStorage.removeItem('hovrDesk'); };
+    const deco = document.createElement('button'); deco.textContent = '🪴 Decorate'; deco.onclick = Extras.decorate;
+    text.append(' ', deco);
   } else {
     text.textContent = 'Free desk';
     b.textContent = 'Make this my desk';
@@ -510,6 +491,7 @@ $('deskBtn').onclick = () => {
   const k = myDesk();
   if (k === undefined) return toast('Walk into a free desk and pick "Make this my desk"');
   const d = MAP.pods[k];
+  path = null;
   me.x = (d.x + d.w / 2) * MAP.T; me.y = (d.y + 2) * MAP.T; me.d = -Math.PI / 2;
 };
 
@@ -520,10 +502,10 @@ const TUNES = {
   micOff: [[880, 0], [560, 0.09]],
   near: [[523, 0], [784, 0.11]],
   away: [[587, 0], [392, 0.13]],
-  wink: [[784, 0], [988, 0.1], [1319, 0.2]],
+  wave: [[784, 0], [988, 0.1], [1319, 0.2]],
 };
 function sound(name) {
-  if (!speakerOn) return;
+  if (silent()) return;
   try {
     sfx = sfx || new AudioContext();
     const t0 = sfx.currentTime + 0.01;
@@ -553,6 +535,7 @@ function renderBanner() {
   btn.title = locked ? 'Unlock so others can come in' : 'Stop others from coming in';
   btn.onclick = () => socket.emit('room:lock', { room: me.room, locked: !locked });
   b.append(text, btn);
+  if (Extras.inLounge()) b.append(Extras.musicButton());
 }
 
 // ---------- click your own ball to bounce ----------
@@ -594,7 +577,7 @@ function findPath(fx, fy, tx, ty) {
   return null;
 }
 canvas.addEventListener('dblclick', (e) => {
-  if (!me || onMyBall(e)) return;
+  if (!me || onMyBall(e) || nameAt(e)) return;
   const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, T = MAP.T;
   if (lockedFor(x, y)) return toast('That room is locked');
   let gx = Math.floor(x / T), gy = Math.floor(y / T);

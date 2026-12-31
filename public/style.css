@@ -48,11 +48,11 @@ input:focus { border-color: #4a5bd4; }
 #stageClose { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #fff; font-size: 18px; }
 #people button { margin-left: 6px; border: 0; border-radius: 8px; background: #eef0ff; color: #4a5bd4; padding: 4px 8px; font-size: 12px; font-weight: 600; }
 #people button:disabled { opacity: .5; cursor: default; }
-#winks { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 5; }
-.wink { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); display: flex; align-items: center; gap: 10px; font-size: 14px; animation: pop .25s ease-out; }
-.wink button { border: 0; border-radius: 9px; padding: 7px 12px; font-weight: 600; }
-.wink .go { background: #4a5bd4; color: #fff; }
-.wink .no { background: #eceef5; color: #445; }
+#waves { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+.wave { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); display: flex; align-items: center; gap: 10px; font-size: 14px; animation: pop .25s ease-out; }
+.wave button { border: 0; border-radius: 9px; padding: 7px 12px; font-weight: 600; }
+.wave .go { background: #4a5bd4; color: #fff; }
+.wave .no { background: #eceef5; color: #445; }
 @keyframes pop { from { transform: translateY(-10px); opacity: 0; } }
 #deskPrompt { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: #fff; padding: 8px 10px 8px 14px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: 14px; display: flex; gap: 10px; align-items: center; }
 #deskPrompt button { border: 0; border-radius: 9px; padding: 6px 12px; font-weight: 600; background: #4a5bd4; color: #fff; }
@@ -73,3 +73,86 @@ input:focus { border-color: #4a5bd4; }
 #userList span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 #userList button { background: #fde8ea; color: #c22; }
 #userList em { color: #889; font-style: normal; font-size: 12px; }
+
+/* emotes, status, walk to a teammate */
+.popwrap { position: relative; display: flex; }
+.pop { position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); background: rgba(29,32,48,.96); border-radius: 14px; padding: 6px; box-shadow: 0 8px 30px rgba(0,0,0,.3); z-index: 6; }
+.emotes { display: flex; gap: 4px; }
+.emotes button, #bar .emotes button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; font-size: 22px; }
+.emotes button:hover, #bar .emotes button:hover { background: #3d4366; }
+.emotes button.on, #bar .emotes button.on { background: #2fa36b; }
+#bar #statusMenu button { display: flex; align-items: center; gap: 10px; width: 210px; height: auto; min-height: 38px; padding: 6px 10px; font-size: 14px; text-align: left; background: none; }
+#bar #statusMenu button:hover, #bar #statusMenu button.on { background: #3d4366; }
+#statusMenu small { display: block; font-size: 11px; color: #b4b9d4; }
+.state { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2fd07f; }
+.state.busy { background: #f0444f; }
+.state.away { background: #f2b92e; }
+.state.dnd { background: linear-gradient(#fff, #fff) center / 6px 2px no-repeat, #f0444f; }
+#statusBtn .state { width: 16px; height: 16px; }
+#statusBtn .state.dnd { background-size: 10px 3px; }
+#people .walk { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#people .walk:hover { text-decoration: underline; color: #4a5bd4; }
+#people button { flex: none; }
+#people { width: 270px; }
+#stageEmotes { position: absolute; right: 16px; bottom: 12px; background: rgba(29,32,48,.8); border-radius: 14px; padding: 4px; z-index: 2; }
+.stageEmote { position: absolute; bottom: 70px; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: floatUp 3s ease-out forwards; }
+.stageEmote b { font-size: 40px; line-height: 1.2; }
+.stageEmote span { color: #fff; font-size: 12px; background: rgba(0,0,0,.6); padding: 1px 8px; border-radius: 6px; }
+@keyframes floatUp { 70% { opacity: 1; } to { transform: translateY(-220px); opacity: 0; } }
+/* ---------- desk decorating, links ---------- */
+#deskPrompt button + button, #deskPrompt span button { margin-left: 8px; }
+#decor { position: fixed; right: 14px; bottom: 90px; width: 330px; max-height: calc(100vh - 170px); overflow: auto; background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 10px 34px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 8px; z-index: 4; }
+#decor header { display: flex; justify-content: space-between; align-items: center; }
+#decor .x { border: 0; background: none; font-size: 16px; color: #667; padding: 4px 8px; }
+#decor .row { display: flex; flex-wrap: wrap; gap: 6px; }
+#decor .row button { width: 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 10px; background: #f3f4fa; color: #889; }
+#decor .row button:hover { background: #e6e9f8; }
+#decor .row button.on { border-color: #4a5bd4; background: #eef0ff; }
+#decor canvas { width: 40px; height: 40px; display: block; }
+#linkCard { position: fixed; background: #fff; border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 26px rgba(0,0,0,.3); display: flex; gap: 14px; align-items: center; font-size: 14px; z-index: 5; }
+#linkCard small { display: block; color: #778; }
+#linkCard a { background: #4a5bd4; color: #fff; text-decoration: none; font-weight: 600; padding: 7px 12px; border-radius: 9px; white-space: nowrap; }
+#bar button:disabled { opacity: .45; cursor: default; }
+
+/* ---------- map maker ---------- */
+#mapBtn { right: 196px; }
+.making #mapBtn, .making #adminBtn, .making #admin, .making #hint, .making #roomBanner, .making #deskPrompt, .making #shares { display: none !important; }
+#maker { position: fixed; left: 0; top: 0; bottom: 0; width: 262px; background: #fff; box-shadow: 0 0 30px rgba(0,0,0,.3); display: flex; flex-direction: column; z-index: 6; user-select: none; }
+#maker nav { display: flex; gap: 4px; padding: 10px; border-bottom: 1px solid #eceef5; }
+#maker nav button { flex: 1; border: 0; background: none; padding: 8px 4px; border-radius: 9px; font-weight: 600; font-size: 14px; color: #667; }
+#maker nav button.on { background: #eef0ff; color: #4a5bd4; }
+#maker .body { overflow-y: auto; padding: 0 12px 20px; }
+#maker h4 { margin: 16px 0 8px; font-size: 13px; color: #445; }
+#maker p { font-size: 13px; color: #667; }
+#maker .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#maker .grid button { border: 2px solid transparent; border-radius: 10px; background: #f3f4fa; padding: 3px 2px 5px; font-size: 11px; line-height: 1.2; color: #445; touch-action: none; cursor: grab; overflow: hidden; }
+#maker .grid button:hover { background: #e6e9f8; }
+#maker .grid button.on, #maker .areas button.on { border-color: #4a5bd4; background: #eef0ff; }
+#maker .grid canvas { width: 100%; display: block; border-radius: 6px; margin-bottom: 3px; }
+#maker .areas { display: flex; flex-wrap: wrap; gap: 6px; }
+#maker .areas button { border: 2px solid transparent; background: #f3f4fa; border-radius: 9px; padding: 6px 10px; font-size: 13px; }
+#makerTop, #makerTools { position: fixed; left: calc(50% + 131px); transform: translateX(-50%); background: rgba(29,32,48,.94); color: #fff; border-radius: 14px; padding: 8px 10px; font-size: 14px; z-index: 6; box-shadow: 0 8px 30px rgba(0,0,0,.3); width: max-content; max-width: calc(100vw - 290px); }
+#makerTop { top: 10px; display: flex; gap: 6px; align-items: center; }
+#makerTop b { margin: 0 8px 0 4px; white-space: nowrap; }
+#makerTools { bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+#makerTools .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#makerTools b { margin: 0 4px; }
+#makerTop button, #makerTools button { border: 0; border-radius: 9px; padding: 7px 11px; background: #3a4062; color: #fff; font-weight: 600; font-size: 13px; white-space: nowrap; }
+#makerTop button:hover, #makerTools button:hover { background: #4a5178; }
+#makerTop button:disabled { opacity: .45; cursor: default; }
+#makerTop button.save { background: #2f8f60; }
+#makerTools button.del { background: #b8363e; }
+#makerTools .swatches { display: flex; gap: 5px; }
+#makerTools .swatches button { width: 22px; height: 22px; padding: 0; border-radius: 50%; }
+#makerTools .swatches button.on { box-shadow: 0 0 0 2px #1d2030, 0 0 0 4px #fff; }
+#makerTools .size { display: flex; align-items: center; gap: 6px; }
+#makerTools .size i { font-style: normal; font-size: 13px; }
+#makerTools input { padding: 7px 10px; font-size: 13px; border-radius: 9px; border: 0; width: 260px; }
+#makerTools input.name { width: 170px; }
+.making #peopleBtn, .making #people { display: none !important; }
+.making #toast { bottom: 130px; z-index: 7; }
+.making #bar { left: auto; right: 14px; transform: none; bottom: auto; top: 70px; flex-direction: column; }
+.making #bar > :not(#micBtn):not(#speakerBtn):not(#zoomIn):not(#zoomOut) { display: none; }
+.making[data-cur=grab] #canvas { cursor: grab !important; }
+.making[data-cur=grabbing], .making[data-cur=grabbing] * { cursor: grabbing !important; }
+.making #statusMenu, .making #emoteMenu { display: none; }
