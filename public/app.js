@@ -279,7 +279,8 @@ function draw(t) {
   ctx.fillStyle = '#1d2030'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
 
-  Art.drawFloorplan(ctx, cx, cy, vw, vh, s);
+  Light.tick(t);
+  Art.drawFloorplan(ctx, cx, cy, vw, vh, s); // already lit; people and names go on top, so they stay bright at night
   Art.drawSigns(ctx, locks);
 
   // my hearing range on the open floor
@@ -294,8 +295,9 @@ function draw(t) {
   list.push({ p: me, x: me.x, y: me.y, mine: true });
   list.push(...Art.inFront(list));
   list.sort((a, b) => a.y - b.y);
+  const names = []; // drawn last, so furniture never covers a name
   for (const { p, x, y, mine, obj } of list) {
-    if (obj) { Art.drawObject(ctx, obj); continue; }
+    if (obj) { Light.object(ctx, obj, s); continue; }
     const pst = !mine && peers.get(p.id) && peers.get(p.id).pc.connectionState;
     const connected = mine || pst === 'connected';
     if (p.level > 0.03 && !p.muted) {
@@ -304,16 +306,19 @@ function draw(t) {
     }
     const lift = bounceLift(p, t);
     drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving, lift);
-    ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
-    const label = (pst === 'failed' ? '⚠️ ' : pst === 'connecting' || pst === 'new' ? '⏳ ' : '') + (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
-    const w = ctx.measureText(label).width + 21; // includes the status dot
-    ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
-    roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x + 5, y - 24 - lift);
-    drawStateDot(p, x - w / 2 + 9, y - 28 - lift);
-    p.tag = { x, y: y - 36 - lift, w }; // clickable, see nameAt()
-    drawEmotes(p, x, y - 36 - lift, t);
+    names.push(() => {
+      ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
+      const label = (pst === 'failed' ? '⚠️ ' : pst === 'connecting' || pst === 'new' ? '⏳ ' : '') + (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
+      const w = ctx.measureText(label).width + 21; // includes the status dot
+      ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
+      roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(label, x + 5, y - 24 - lift);
+      drawStateDot(p, x - w / 2 + 9, y - 28 - lift);
+      p.tag = { x, y: y - 36 - lift, w }; // clickable, see nameAt()
+      drawEmotes(p, x, y - 36 - lift, t);
+    });
   }
+  for (const f of names) f();
   Extras.over(ctx, t);
 }
 

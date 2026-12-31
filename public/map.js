@@ -46,7 +46,7 @@
   });
   add('Office', {
     bookshelf: { name: 'Bookshelf', w: 2, solid: 1, tall: 30, color: 1 }, cabinet: { name: 'Cabinet', w: 2, solid: 1, tall: 8 }, printer: { name: 'Printer', solid: 1, tall: 14 },
-    lamp: { name: 'Floor lamp', solid: 1, tall: 30 }, divider: { name: 'Divider', w: 3, solid: 1, tall: 12, color: 1 },
+    lamp: { name: 'Floor lamp', solid: 1, tall: 30 }, streetlamp: { name: 'Street lamp', solid: 1, tall: 46 }, divider: { name: 'Divider', w: 3, solid: 1, tall: 12, color: 1 },
   });
   add('On the wall', {
     whiteboard: { name: 'Whiteboard', w: 3, layer: 'wall' }, tv: { name: 'TV screen', w: 3, layer: 'wall' }, window: { name: 'Window', w: 3, layer: 'wall' },
@@ -146,7 +146,24 @@
     // Corridors
     put('cooler', 31, 11); put('printer', 21, 35); put('cabinet', 22, 35); put('cooler', 48, 35); put('vending', 50, 35);
     put('tree', 21, 44); put('tree', 49, 44); put('loveseat', 22, 40, { c: 2, r: 0 }); put('loveseat', 49, 40, { c: 6 });
-    return { floors: { open: 'oak', rooms: rooms.map((r) => r.floor) }, theme: 'none', pods, objects: o };
+    return addStreetLamps({ floors: { open: 'oak', rooms: rooms.map((r) => r.floor) }, theme: 'none', pods, objects: o });
+  }
+
+  // Street lamps along the walkways. Maps saved before these existed get them once, wherever there is free space;
+  // the lit mark is saved with the map, so lamps an admin moves or deletes stay that way.
+  const LAMPS = [[20, 13], [27, 13], [40, 13], [47, 13], [12, 19], [12, 25], [57, 19], [57, 25], [27, 18], [41, 18], [27, 26], [41, 26], [13, 32], [22, 32], [30, 32], [42, 32], [50, 32], [59, 34]];
+  function addStreetLamps(layout) {
+    if (layout.lit) return layout;
+    const free = (o) => canPlace(layout, o) && !layout.objects.some((b) => { const s = sizeOf(b); return C[b.t].layer !== 'floor' && o.x < b.x + s.w && b.x < o.x + 1 && o.y < b.y + s.h && b.y < o.y + 1; });
+    for (const [x, y] of LAMPS) for (const dx of [0, 1, -1, 2, -2]) {
+      const o = { t: 'streetlamp', x: x + dx, y };
+      if (!free(o)) continue;
+      layout.objects.push(o);
+      if (!problems(layout).length) break;
+      layout.objects.pop();
+    }
+    layout.lit = 1;
+    return layout;
   }
 
   // Walls never change.
@@ -184,6 +201,7 @@
       floors: { open: FLOORS.includes(f.open) ? f.open : 'oak', rooms: rooms.map((r, i) => (FLOORS.includes(fr[i]) ? fr[i] : r.floor)) },
       theme: THEMES.includes(raw.theme) ? raw.theme : 'none', pods: [], objects: [],
     };
+    if (raw.lit) out.lit = 1;
     for (const d of raw.pods) {
       if (d === null) { out.pods.push(null); continue; }
       if (!d || !int(d.x, 1, COLS - 7) || !int(d.y, 1, ROWS - 5)) return null;
@@ -260,7 +278,7 @@
 
   const MAP = {
     T, COLS, ROWS, width: COLS * T, height: ROWS * T, rooms, walls, spawn: { x: 36 * T, y: 32 * T },
-    FLOORS, THEMES, CATALOG: C, DECOR, DECOR_SLOTS, defaultLayout, clean, cleanLink, canPlace, problems, sizeOf, roomAt,
+    FLOORS, THEMES, CATALOG: C, DECOR, DECOR_SLOTS, defaultLayout, addStreetLamps, clean, cleanLink, canPlace, problems, sizeOf, roomAt,
     layout: null, grid: null, pods: null, // pods can hold null where a desk was deleted, so numbers stay stable
     load(layout) {
       MAP.layout = layout;
