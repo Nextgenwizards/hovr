@@ -14,6 +14,7 @@ const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
 let kicked = false;
 const camOff = { x: 0, y: 0 };
+const camPad = { l: 0, t: 0, b: 0 }; // room for the map maker's panels
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
 let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
 
@@ -140,6 +141,7 @@ function start(res) {
   $('join').hidden = true; $('game').hidden = false;
   if (account.role === 'admin') $('adminBtn').hidden = false;
   resize(); renderPeople();
+  Extras.start(res);
   setInterval(tickNetwork, 66);
   setInterval(updateConnections, 300);
   setInterval(renderShares, 500);
@@ -258,44 +260,17 @@ function draw(t) {
   const vw = canvas.width / s, vh = canvas.height / s;
   if (moving) { camOff.x *= 0.9; camOff.y *= 0.9; } // drift back to following you once you move
   let cx = me.x + camOff.x - vw / 2, cy = me.y + camOff.y - vh / 2;
-  cx = vw > MAP.width ? (MAP.width - vw) / 2 : Math.max(0, Math.min(MAP.width - vw, cx));
-  cy = vh > MAP.height ? (MAP.height - vh) / 2 : Math.max(0, Math.min(MAP.height - vh, cy));
+  const pl = camPad.l / zoom, pt = camPad.t / zoom, pb = camPad.b / zoom;
+  cx = vw - pl > MAP.width ? (MAP.width - vw - pl) / 2 : Math.max(-pl, Math.min(MAP.width - vw, cx));
+  cy = vh - pt - pb > MAP.height ? (MAP.height - vh - pt + pb) / 2 : Math.max(-pt, Math.min(MAP.height - vh + pb, cy));
 
   cam.x = cx; cam.y = cy;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1d2030'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
 
-  // floor
-  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, MAP.width, MAP.height);
-  ctx.strokeStyle = 'rgba(0,0,0,.035)'; ctx.lineWidth = 1;
-  for (let x = 0; x <= MAP.COLS; x++) { ctx.beginPath(); ctx.moveTo(x * T, 0); ctx.lineTo(x * T, MAP.height); ctx.stroke(); }
-  for (let y = 0; y <= MAP.ROWS; y++) { ctx.beginPath(); ctx.moveTo(0, y * T); ctx.lineTo(MAP.width, y * T); ctx.stroke(); }
-  for (const r of MAP.rooms) {
-    ctx.fillStyle = r.floor; ctx.fillRect(r.x * T, r.y * T, r.w * T, r.h * T);
-    ctx.fillStyle = 'rgba(40,44,70,.35)'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText((locks[MAP.rooms.indexOf(r)] ? '🔒 ' : '') + r.name.toUpperCase(), (r.x + r.w / 2) * T, (r.y + r.h - 2) * T + 8);
-  }
-  // rug in the middle
-  ctx.fillStyle = 'rgba(91,141,239,.10)';
-  for (const g of MAP.rugs) { roundRect(ctx, g.x * T, g.y * T, g.w * T, g.h * T, 24); ctx.fill(); }
-
-  // personal desk pods
-  for (let i = 0; i < MAP.pods.length; i++) {
-    const d = MAP.pods[i], o = desks[i], x = d.x * T, y = d.y * T, w = d.w * T, h = d.h * T;
-    ctx.fillStyle = o ? o.color + '22' : 'rgba(0,0,0,.025)';
-    roundRect(ctx, x + 4, y + 2, w - 8, h - 6, 10); ctx.fill();
-    ctx.strokeStyle = o ? o.color + '88' : 'rgba(40,44,70,.12)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
-    ctx.fillStyle = o ? o.color : 'rgba(40,44,70,.3)';
-    ctx.fillText(o ? `${o.name}'s desk` : 'Free desk', x + w / 2, y + h - 12);
-  }
-
-  // walls + furniture
-  for (let y = 0; y < MAP.ROWS; y++) for (let x = 0; x < MAP.COLS; x++) {
-    if (MAP.grid[y][x] === 1) { ctx.fillStyle = '#3a3f5c'; ctx.fillRect(x * T, y * T, T, T); ctx.fillStyle = '#4a5072'; ctx.fillRect(x * T, y * T, T, 6); }
-  }
-  for (const f of MAP.furniture) drawFurniture(f, T);
+  Art.drawFloorplan(ctx, cx, cy, vw, vh, s);
+  Art.drawSigns(ctx, locks);
 
   // my hearing range on the open floor
   if (me.room < 0) {
@@ -307,8 +282,10 @@ function draw(t) {
   // avatars, sorted by y for overlap
   const list = [...others.values()].map((p) => ({ p, x: p.rx, y: p.ry, mine: false }));
   list.push({ p: me, x: me.x, y: me.y, mine: true });
+  list.push(...Art.inFront(list));
   list.sort((a, b) => a.y - b.y);
-  for (const { p, x, y, mine } of list) {
+  for (const { p, x, y, mine, obj } of list) {
+    if (obj) { Art.drawObject(ctx, obj); continue; }
     const pst = !mine && peers.get(p.id) && peers.get(p.id).pc.connectionState;
     const connected = mine || pst === 'connected';
     if (p.level > 0.03 && !p.muted) {
@@ -324,30 +301,7 @@ function draw(t) {
     roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 24 - lift);
   }
-}
-
-function drawFurniture(f, T) {
-  const x = f.x * T, y = f.y * T, w = f.w * T, h = f.h * T;
-  if (f.type === 'plant') {
-    ctx.fillStyle = '#b5835a'; ctx.fillRect(x + 9, y + 18, 14, 12);
-    ctx.fillStyle = '#3c9a5f'; ctx.beginPath(); ctx.arc(x + 16, y + 14, 11, 0, 7); ctx.fill();
-    ctx.fillStyle = '#56b878'; ctx.beginPath(); ctx.arc(x + 12, y + 11, 6, 0, 7); ctx.fill();
-  } else if (f.type === 'sofa') {
-    ctx.fillStyle = '#c8705a'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 8); ctx.fill();
-    ctx.fillStyle = '#e08a72'; roundRect(ctx, x + 6, y + 8, w - 12, h - 14, 5); ctx.fill();
-  } else if (f.type === 'pdesk') {
-    ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 4, w - 4, h - 6, 4); ctx.fill();
-    ctx.fillStyle = '#2f3450'; ctx.fillRect(x + w / 2 - 14, y + 6, 28, 12);
-    ctx.fillStyle = '#56b878'; ctx.beginPath(); ctx.arc(x + 12, y + 14, 5, 0, 7); ctx.fill();
-    ctx.fillStyle = '#4a5072'; ctx.beginPath(); ctx.arc(x + w / 2, y + h + 12, 7, 0, 7); ctx.fill();
-  } else if (f.type === 'desk') {
-    ctx.fillStyle = '#c99d6b'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 4); ctx.fill();
-    ctx.fillStyle = '#2f3450';
-    for (let i = 0; i < f.w - 1; i += 2) ctx.fillRect(x + i * T + 14, y + 10, 22, 14);
-  } else {
-    ctx.fillStyle = '#a77b4f'; roundRect(ctx, x + 2, y + 2, w - 4, h - 4, 10); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.12)'; roundRect(ctx, x + 6, y + 6, w - 12, h - 12, 8); ctx.fill();
-  }
+  Extras.over(ctx, t);
 }
 
 // ---------- controls ----------
@@ -489,6 +443,7 @@ function myDesk() { return Object.keys(desks).find((k) => desks[k].email === acc
 
 function renderDeskPrompt(pod) {
   const el = $('deskPrompt'); el.innerHTML = ''; el.hidden = true;
+  if (pod < 0 || !desks[pod] || desks[pod].email !== account.email) $('decor').hidden = true;
   if (pod < 0) return;
   const o = desks[pod], mine = o && o.email === account.email;
   if (o && !mine) return;
@@ -498,6 +453,8 @@ function renderDeskPrompt(pod) {
     text.textContent = 'Your desk';
     b.textContent = 'Give it up'; b.className = 'no';
     b.onclick = () => { socket.emit('desk:release'); localStorage.removeItem('hovrDesk'); };
+    const deco = document.createElement('button'); deco.textContent = '🪴 Decorate'; deco.onclick = Extras.decorate;
+    text.append(' ', deco);
   } else {
     text.textContent = 'Free desk';
     b.textContent = 'Make this my desk';
@@ -553,6 +510,7 @@ function renderBanner() {
   btn.title = locked ? 'Unlock so others can come in' : 'Stop others from coming in';
   btn.onclick = () => socket.emit('room:lock', { room: me.room, locked: !locked });
   b.append(text, btn);
+  if (Extras.inLounge()) b.append(Extras.musicButton());
 }
 
 // ---------- click your own ball to bounce ----------

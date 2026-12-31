@@ -10,6 +10,14 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 
 Audio and screens go directly between browsers (WebRTC). The server only keeps positions and helps browsers find each other.
 
+## The office map
+- **Map maker** (admins, 🎨 Edit map): drag objects in, move, turn, recolour, stretch or delete them, change floors and the seasonal theme, then **Save for everyone**. It won't save a map that blocks a room, a desk or the entrance. Walls and rooms are fixed.
+- **Links:** select an object in the map maker and paste a link. Clicking that object then offers to open it.
+- **Your desk:** claim one, then **Decorate** it. Desks, decorations and the map are saved in `DATA_DIR/office.json`.
+- **Lounge** plays soft music that each person can switch off. 🎉 throws confetti.
+
+Code: `public/map.js` (rooms, object catalog, built-in layout, checks; shared with the server), `public/art.js` (drawing), `public/mapmaker.js`, `public/extras.js`, `office.js` (saving).
+
 ## Run locally
 ```
 npm install

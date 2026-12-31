@@ -45,6 +45,7 @@
     <canvas id="canvas"></canvas>
     <div id="shares"></div>
     <div id="roomBanner" hidden></div>
+    <button id="mapBtn" class="pill" hidden>🎨 Edit map</button>
     <button id="adminBtn" class="pill" hidden>🛡️ Admin</button>
     <div id="admin" hidden>
       <form id="addUser"><input id="newEmail" type="email" placeholder="name@company.com" required><button>Add</button></form>
@@ -56,6 +57,7 @@
     <div id="bar">
       <button id="micBtn" title="Mute / unmute (M)">🎙️</button>
       <button id="screenBtn" title="Share your screen">🖥️</button>
+      <button id="confettiBtn" title="Throw confetti">🎉</button>
       <button id="deskBtn" title="Go to my desk">🪑</button>
       <button id="speakerBtn" title="Sound on / off">🔊</button>
       <span class="sep"></span>
@@ -67,6 +69,11 @@
     <div id="toast" hidden></div>
     <div id="winks"></div>
     <div id="deskPrompt" hidden></div>
+    <div id="decor" hidden></div>
+    <div id="linkCard" hidden></div>
+    <div id="maker" hidden></div>
+    <div id="makerTop" hidden></div>
+    <div id="makerTools" hidden></div>
   </div>
 
   <!-- Enlarged screen share -->
@@ -75,7 +82,10 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="map.js"></script>
   <script src="avatars.js"></script>
+  <script src="art.js"></script>
   <script src="rtc.js"></script>
   <script src="app.js"></script>
+  <script src="extras.js"></script>
+  <script src="mapmaker.js"></script>
 </body>
 </html>
