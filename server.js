@@ -112,7 +112,7 @@ io.on('connection', (socket) => {
     const p = {
       id: socket.id, email: user.email, name, shape, color,
       x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
-      d: 0, room: -1, muted: false, sharing: false, state: 'available', hand: false,
+      d: 0, room: -1, muted: true, sharing: false, state: 'available', hand: false,
     };
     const at = data.at && { x: Number(data.at.x), y: Number(data.at.y) };
     if (at && at.x >= 0 && at.x <= MAP.width && at.y >= 0 && at.y <= MAP.height) {
@@ -162,6 +162,15 @@ io.on('connection', (socket) => {
     lastWave.set(to, now);
     io.to(to).emit('wave', { from: p.id, name: p.name });
     ack('ok');
+  });
+
+  // Mute: anyone can turn off someone else's microphone for everybody. Their own browser does it and
+  // confirms, so nobody is told it worked when it didn't. There is no way to turn someone's mic on.
+  socket.on('mute', (to, ack) => {
+    const p = players.get(socket.id), target = players.get(to), s = io.sockets.sockets.get(to);
+    if (typeof ack !== 'function' || !p || !target || !s || to === socket.id) return;
+    if (target.muted) return ack('already');
+    s.timeout(4000).emit('mute', p.name, (err) => ack(err ? 'failed' : 'ok'));
   });
 
   let lastEmote = 0;

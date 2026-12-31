@@ -87,7 +87,7 @@ $('joinForm').onsubmit = async (e) => {
   socket.emit('join', { name, shape: pick.shape, color: pick.color, code: $('code').value, desk: Number(localStorage.hovrDesk ?? -1) }, (res) => {
     if (res.error) { $('joinError').textContent = res.error; btn.disabled = false; socket.disconnect(); return; }
     start(res);
-    if (micProblem) toast(micProblem, 9000);
+    toast(micProblem || "You're muted. Press M or the mic button to talk.", 9000);
   });
 };
 
@@ -102,7 +102,7 @@ function start(res) {
   build = res.build;
   peers.setMic(micStream);
   peers.onFail = (id) => { const p = others.get(id); toast(`Couldn't connect audio with ${p ? p.name : 'someone'}: your networks block a direct link`); };
-  setMuted(!micStream); // you start unmuted, unless there is no microphone to use
+  setMuted(true); // everyone starts muted; coming back after a dropped connection keeps the mic as it was, see rejoin()
 
   socket.on('player:join', (p) => { addOther(p); if (!p.back) toast(`${p.name} joined`); });
   socket.on('player:leave', (id) => { peers.close(id, false); others.delete(id); renderPeople(); });
@@ -120,6 +120,7 @@ function start(res) {
   });
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
   socket.on('wave', showWave);
+  socket.on('mute', mutedBy);
   socket.on('bounce', (id) => { const p = others.get(id); if (p) p.bounceAt = performance.now(); });
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('locks', (l) => { locks = l; renderBanner(); });
@@ -337,7 +338,7 @@ function draw(t) {
       roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillText(label, x + 5, y - 24 - lift);
       drawStateDot(p, x - w / 2 + 9, y - 28 - lift);
-      p.tag = { x, y: y - 36 - lift, w }; // clickable, see nameAt()
+      p.tag = { x, y: y - 36 - lift, w }; // clickable, see personAt()
       drawEmotes(p, x, y - 36 - lift, t);
     });
   }
@@ -478,6 +479,7 @@ $('stageClose').onclick = closeStage;
 
 // ---------- people list + toast ----------
 function renderPeople() {
+  renderPersonMenu();
   $('count').textContent = others.size + 1;
   if ($('people').hidden) return;
   const all = [me, ...others.values()];
@@ -493,6 +495,11 @@ function renderPeople() {
       name.className = 'walk'; name.title = `Go to ${p.name}`; name.onclick = () => dashTo(p.id);
       const b = document.createElement('button'); b.textContent = '👋 Wave';
       b.onclick = () => wave(p);
+      if (!p.muted) {
+        const m = document.createElement('button'); m.textContent = 'Mute'; m.title = `Turn off ${p.name}'s microphone for everybody`;
+        m.onclick = () => mute(p);
+        row.append(m);
+      }
       row.append(b);
     }
     $('people').append(row);
@@ -643,7 +650,7 @@ function findPath(fx, fy, tx, ty) {
   return null;
 }
 canvas.addEventListener('dblclick', (e) => {
-  if (!me || onMyBall(e) || nameAt(e)) return;
+  if (!me || onMyBall(e) || personAt(e)) return;
   const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, T = MAP.T;
   const shut = lockedFor(x, y);
   if (shut) return toast(`That ${shut} is locked`);

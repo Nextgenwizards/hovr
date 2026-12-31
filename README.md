@@ -7,13 +7,15 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 - **Rooms** (Meeting Room, Lounge, Focus Room A/B): everyone in the same room hears each other at full volume. Walls block sound, so people outside a room can't hear in, and vice versa.
 - **Screen share:** the 🖥️ button shares your screen with everyone who can hear you. Click a shared screen to see it big.
 - **Sharing sound:** in Chrome or Edge, share a tab with "Also share tab audio" on. On some computers, recent versions can also share the sound of a window or the whole computer; Hovr leaves its own voices out so nobody hears an echo. Firefox and Safari share the picture only.
-- **M** mutes and unmutes you. You start unmuted, unless the browser won't give Hovr the microphone.
+- **M** mutes and unmutes you. Everyone starts muted. After a dropped connection your mic stays as it was.
 
 ## Team features
 - **Together panel:** when you can hear someone, a panel at the top shows where you are (the room, or whose desk), everyone's ball, who is muted or talking, and shared screens. The two arrow buttons make it smaller or fill the window; Esc leaves the full view.
 - **Emotes:** the 😀 button or keys 1 to 4 float an emote above you. Key 5 raises your hand until you press it again.
 - **Status:** Available, Busy, Away or Do not disturb, shown as a dot by your name. Do not disturb silences everything, blocks waves, turns your mic off and blurs your view of the office.
-- **Wave and find:** in the 👥 list, wave at someone (you both get a sound and a notice) or click their name to run to them. Clicking the name above someone's head works too.
+- **Wave and find:** in the 👥 list, wave at someone (you both get a sound and a notice) or click their name to run to them.
+- **Click someone** (their ball, their name, or their face in the together panel) to wave or go to them.
+- **Mute someone:** point at their face in the together panel and press **Mute**, or use the 👥 list. It turns their microphone off for everybody; they're told who did it and can unmute themselves. Nobody can turn on someone else's microphone.
 
 Audio and screens go directly between browsers (WebRTC). The server only keeps positions and helps browsers find each other.
 
