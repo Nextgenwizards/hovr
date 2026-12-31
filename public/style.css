@@ -161,3 +161,57 @@ input:focus { border-color: #4a5bd4; }
 #canvas { transition: filter .35s; }
 .dnd:not(.making) #canvas { filter: blur(7px); }
 .wave.sent { padding: 9px 14px; }
+
+/* ---------- the panel at the top while you're with someone ---------- */
+#together { --w: 200px; --h: 112px; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; width: max-content; max-width: max(420px, calc(100vw - 640px)); background: rgba(29,32,48,.88); color: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 8px; }
+#together header { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+#togetherPlace { font-size: 15px; font-weight: 600; margin: 0 6px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#togetherBtns { display: flex; gap: 6px; margin-right: auto; }
+#together header button { height: 32px; min-width: 34px; padding: 0 10px; border: 1.5px solid #565d80; border-radius: 10px; background: none; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; }
+#together header button:hover { background: #3d4366; }
+#together header button.locked { background: #f2c12e; border-color: #f2c12e; color: #1d2030; }
+#together header button:disabled { opacity: .35; cursor: default; background: none; }
+#together header > button { padding: 0; display: grid; place-items: center; flex: none; }
+#together svg { width: 18px; height: 18px; display: block; }
+#togetherFaces { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-height: 42vh; overflow: auto; }
+.face { position: relative; width: var(--w); height: var(--h); background: #0b0d16; border-radius: 12px; overflow: hidden; }
+.face canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.face.talking::after { box-shadow: inset 0 0 0 3px #2fd07f; }
+.face span { position: absolute; left: 10px; bottom: 8px; max-width: calc(100% - 20px); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+.face i { position: absolute; top: 8px; right: 8px; display: none; }
+.face.muted i { display: block; }
+#together.group { --w: 140px; --h: 84px; }
+#together.crowd { --w: 96px; --h: 63px; }
+#together.crowd .face span, #together.mini .face span { left: 7px; bottom: 5px; max-width: calc(100% - 14px); font-size: 11px; }
+#together.crowd .face i, #together.mini .face i { top: 5px; right: 5px; }
+#together.crowd .face svg, #together.mini .face svg { width: 14px; height: 14px; }
+#together.mini { --w: 66px; --h: 44px; }
+#together.mini .face span { display: none; }
+
+/* shared screens inside it */
+#together #shares { position: static; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#together #shares:empty { display: none; }
+#together .tile { width: 320px; box-shadow: none; }
+#together.mini .tile { width: 140px; }
+#together.normal.screens { --w: 112px; --h: 70px; }
+#together.normal.side { display: grid; grid-template-columns: auto auto; justify-content: center; }
+#together.normal.side header { grid-column: 1 / -1; }
+#together.normal.side #togetherFaces { flex-direction: column; align-content: center; max-height: 180px; }
+
+/* filling the window, above the bottom bar */
+#together.full { top: 10px; left: 10px; right: 10px; bottom: 88px; transform: none; width: auto; max-width: none; background: #1d2030; }
+#together.full #togetherFaces { flex: 1; min-height: 0; max-height: none; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-auto-rows: minmax(0, 1fr); }
+#together.full .face { width: auto; height: auto; }
+#together.full .face span { left: 14px; bottom: 12px; font-size: 15px; }
+#together.full.screens { --w: 140px; --h: 84px; }
+#together.full.screens #shares { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--screenCols), 1fr); grid-auto-rows: minmax(0, 1fr); }
+#together.full.screens .tile { width: 100%; height: 100%; aspect-ratio: auto; }
+#together.full.screens #togetherFaces { flex: none; display: flex; max-height: 180px; }
+#together.full.screens .face { width: var(--w); height: var(--h); }
+#together.full.screens .face span { left: 9px; bottom: 7px; font-size: 12px; }
+
+#bar, #people { z-index: 4; }
+#toast, #deskPrompt { z-index: 4; }
+.making #together { display: none; }
+@media (max-width: 1100px) { #together { top: 58px; max-width: calc(100vw - 28px); } }
