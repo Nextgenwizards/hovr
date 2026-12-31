@@ -179,6 +179,7 @@ function updateConnections() {
     const peer = peers.get(p.id);
     if (peer) { peer.audioEl.volume = peer.shareEl.volume = vol; peer.audioEl.muted = peer.shareEl.muted = silent(); }
   }
+  Together.update();
 }
 
 // ---------- movement ----------
@@ -253,6 +254,7 @@ function frame(t) {
     p.level = peer ? levelOf(peer.analyser, levelBuf) : 0;
   }
   me.level = micStream && !muted ? levelOf(micAnalyser, levelBuf) : 0;
+  Together.draw(t);
   draw(t);
   requestAnimationFrame(frame);
 }
@@ -523,8 +525,8 @@ function sound(name) {
 
 // ---------- room banner + locks ----------
 function renderBanner() {
-  const b = $('roomBanner'); b.innerHTML = '';
-  b.hidden = me.room < 0;
+  const b = $('roomBanner'), extra = $('togetherBtns'); b.innerHTML = extra.innerHTML = '';
+  b.hidden = me.room < 0 || Together.shown; // the panel at the top takes over while you're with someone
   if (me.room < 0) return;
   const locked = !!locks[me.room];
   const text = document.createElement('span');
@@ -534,8 +536,10 @@ function renderBanner() {
   btn.className = locked ? 'locked' : '';
   btn.title = locked ? 'Unlock so others can come in' : 'Stop others from coming in';
   btn.onclick = () => socket.emit('room:lock', { room: me.room, locked: !locked });
-  b.append(text, btn);
-  if (Extras.inLounge()) b.append(Extras.musicButton());
+  b.append(text);
+  const home = Together.shown ? extra : b;
+  home.append(btn);
+  if (Extras.inLounge()) home.append(Extras.musicButton());
 }
 
 // ---------- click your own ball to bounce ----------
