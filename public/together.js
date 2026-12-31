@@ -68,6 +68,13 @@ const Together = (() => {
         const cv = document.createElement('canvas'), name = document.createElement('span'), mic = document.createElement('i');
         mic.innerHTML = ICON.mic; mic.title = 'Muted';
         el.append(cv, name, mic); faces.append(el);
+        if (p !== me) {
+          el.classList.add('person'); el.onclick = (e) => { if (others.has(p.id)) openPersonMenu(p, e); };
+          const m = document.createElement('button'); m.type = 'button'; m.className = 'mute'; m.textContent = 'Mute';
+          m.title = `Turn off ${p.name}'s microphone for everybody`;
+          m.onclick = (e) => { e.stopPropagation(); m.blur(); mute(p); };
+          el.append(m);
+        }
         cards.set(p.id, c = { el, cv, name, hot: 0 });
       }
       const st = p !== me && peers.get(p.id) ? peers.get(p.id).pc.connectionState : 'connected';

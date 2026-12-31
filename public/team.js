@@ -1,4 +1,4 @@
-// Team features: emotes, raised hand, status, do not disturb, waves, and going to a teammate.
+// Team features: emotes, raised hand, status, do not disturb, waves, going to a teammate, and muting someone.
 // Loaded after app.js and shares its globals (me, others, socket, toast, sound, findPath...).
 const EMOTES = ['👍', '👏', '😂', '❤️', '✋'];
 const HAND = '✋';          // stays up until you lower it; the rest float away
@@ -165,17 +165,63 @@ function dashTo(id, tries = 0) {
   }
   toast(`Can't get to ${p.name}`);
 }
-// The teammate whose name label is under the pointer, if any.
-function nameAt(e) {
-  const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom;
-  return [...others.values()].find((p) => p.tag && Math.abs(x - p.tag.x) <= p.tag.w / 2 && y >= p.tag.y && y <= p.tag.y + 16);
+
+// ---------- mute someone ----------
+// Turns their microphone off for everybody. They are told who did it and can unmute themselves.
+function mute(p) {
+  socket.emit('mute', p.id, (r) => {
+    if (r === 'ok') toast(`You muted ${p.name}. They can unmute themselves.`);
+    else if (r === 'already') toast(`${p.name} is already muted`);
+    else toast(`Couldn't mute ${p.name}. They may need to refresh Hovr.`);
+  });
 }
+function mutedBy(name, done) {
+  if (!muted) {
+    sound('micOff');
+    setMuted(true);
+    toast(`${name} muted you. Press M or the mic button to unmute.`, 9000);
+  }
+  done();
+}
+
+// ---------- click someone: wave or go to them ----------
+// The teammate whose name label or ball is under the pointer, if any.
+function personAt(e) {
+  const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, all = [...others.values()];
+  const far = (p) => Math.hypot(x - p.rx, y - p.ry);
+  return all.find((p) => p.tag && Math.abs(x - p.tag.x) <= p.tag.w / 2 && y >= p.tag.y && y <= p.tag.y + 16)
+    || all.filter((p) => far(p) <= 18).sort((a, b) => far(a) - far(b))[0];
+}
+let menuFor = null; // id of the person whose menu is open
+function renderPersonMenu() {
+  const box = $('personMenu'), p = others.get(menuFor);
+  if (!p) { menuFor = null; box.hidden = true; return; }
+  const head = document.createElement('header'), name = document.createElement('b');
+  name.textContent = p.name; head.append(stateDot(p.state), name);
+  const item = (text, act) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+    b.onclick = () => { closePersonMenu(); act(p); };
+    return b;
+  };
+  box.replaceChildren(head, item('👋 Wave', wave), item('🏃 Go to them', () => dashTo(p.id)));
+}
+function closePersonMenu() { menuFor = null; renderPersonMenu(); }
+function openPersonMenu(p, e) {
+  menuFor = p.id; renderPersonMenu();
+  const box = $('personMenu'); box.hidden = false;
+  // Beside the pointer, never under it, so a double-click can't press a button by accident.
+  const below = e.clientY + 14, h = box.offsetHeight;
+  box.style.left = `${Math.max(10, Math.min(innerWidth - box.offsetWidth - 10, e.clientX - box.offsetWidth / 2))}px`;
+  box.style.top = `${below + h > innerHeight - 10 ? Math.max(10, e.clientY - h - 14) : below}px`;
+}
+addEventListener('pointerdown', (e) => { if (menuFor && !$('personMenu').contains(e.target)) closePersonMenu(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuFor) { closePersonMenu(); e.stopImmediatePropagation(); } });
 canvas.addEventListener('click', (e) => {
-  if (!me || onMyBall(e)) return;
-  const p = nameAt(e);
-  if (p && e.detail < 2) dashTo(p.id);
+  if (!me || Maker.on || onMyBall(e)) return;
+  const p = personAt(e);
+  if (p) openPersonMenu(p, e);
 });
-canvas.addEventListener('mousemove', (e) => { if (me) canvas.style.cursor = nameAt(e) ? 'pointer' : ''; });
+canvas.addEventListener('mousemove', (e) => { if (me) canvas.style.cursor = !Maker.on && personAt(e) ? 'pointer' : ''; });
 
 function startTeam() {
   socket.on('emote', ({ id, e }) => { const p = others.get(id); if (p && EMOTES[e]) showEmote(p, EMOTES[e]); });

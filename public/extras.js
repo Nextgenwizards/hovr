@@ -73,7 +73,7 @@ const Extras = (() => {
   }
   canvas.addEventListener('click', (e) => {
     $('linkCard').hidden = true;
-    if (!me || Maker.on || onMyBall(e) || nameAt(e)) return;
+    if (!me || Maker.on || onMyBall(e) || personAt(e)) return;
     const o = linkedAt(e); if (!o) return;
     const card = $('linkCard'), url = MAP.cleanLink(o.link); if (!url) return;
     card.innerHTML = '';
