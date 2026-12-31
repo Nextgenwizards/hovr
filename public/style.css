@@ -156,3 +156,7 @@ input:focus { border-color: #4a5bd4; }
 .making[data-cur=grab] #canvas { cursor: grab !important; }
 .making[data-cur=grabbing], .making[data-cur=grabbing] * { cursor: grabbing !important; }
 .making #statusMenu, .making #emoteMenu { display: none; }
+
+/* do not disturb: blur the office but keep the controls sharp (and the map while editing it) */
+#canvas { transition: filter .35s; }
+.dnd:not(.making) #canvas { filter: blur(7px); }
