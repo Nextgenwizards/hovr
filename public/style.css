@@ -56,6 +56,7 @@ input:focus { border-color: #4a5bd4; }
 @keyframes pop { from { transform: translateY(-10px); opacity: 0; } }
 #deskPrompt { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: #fff; padding: 8px 10px 8px 14px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: 14px; display: flex; gap: 10px; align-items: center; }
 #deskPrompt button { border: 0; border-radius: 9px; padding: 6px 12px; font-weight: 600; background: #4a5bd4; color: #fff; }
+#deskPrompt button.locked { background: #f2c12e; color: #1d2030; }
 #deskPrompt button.no { background: #eceef5; color: #445; }
 #preview { align-self: center; }
 .colors input[type=color] { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
