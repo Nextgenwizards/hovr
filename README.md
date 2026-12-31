@@ -10,9 +10,10 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 - **M** mutes and unmutes you.
 
 ## Team features
+- **Together panel:** when you can hear someone, a panel at the top shows where you are (the room, or whose desk), everyone's ball, who is muted or talking, and shared screens. The two arrow buttons make it smaller or fill the window; Esc leaves the full view.
 - **Emotes:** the 😀 button or keys 1 to 4 float an emote above you. Key 5 raises your hand until you press it again.
 - **Status:** Available, Busy, Away or Do not disturb, shown as a dot by your name. Do not disturb silences everything, blocks waves, turns your mic off and blurs your view of the office.
-- **Wave and find:** in the 👥 list, wave at someone or click their name to walk to them. Clicking the name above someone's head works too.
+- **Wave and find:** in the 👥 list, wave at someone (you both get a sound and a notice) or click their name to run to them. Clicking the name above someone's head works too.
 
 Audio and screens go directly between browsers (WebRTC). The server only keeps positions and helps browsers find each other.
 
@@ -22,7 +23,7 @@ Audio and screens go directly between browsers (WebRTC). The server only keeps p
 - **Your desk:** claim one, then **Decorate** it. Desks, decorations and the map are saved in `DATA_DIR/office.json`.
 - **Lounge** plays soft music that each person can switch off. 🎉 throws confetti.
 
-Code: `public/map.js` (rooms, object catalog, built-in layout, checks; shared with the server), `public/art.js` (drawing), `public/mapmaker.js`, `public/extras.js`, `office.js` (saving).
+Code: `public/map.js` (rooms, object catalog, built-in layout, checks; shared with the server), `public/art.js` (drawing), `public/mapmaker.js`, `public/extras.js`, `public/together.js` (the panel at the top), `office.js` (saving).
 
 ## Run locally
 ```
