@@ -4,10 +4,11 @@ const Art = (() => {
   const T = MAP.T;
   const PAL = ['#5b74d6', '#2f9e8f', '#5f9e5a', '#e5ae35', '#d9694f', '#c65b86', '#8463c2', '#7d8aa6', '#c2a67f'];
   const WOOD = '#c4925c', WOOD_D = '#a87545', DARK = '#2f3450';
-  let theme = 'none', desks = {}, decor = {}, c; // c is the canvas currently being painted
+  let theme = 'none', desks = {}, decor = {}, night = 0, rev = 0, c; // c is the canvas currently being painted
 
   // ---------- small helpers ----------
   const tone = (hex, a) => '#' + [1, 3, 5].map((i) => Math.max(0, Math.min(255, parseInt(hex.slice(i, i + 2), 16) + a)).toString(16).padStart(2, '0')).join('');
+  const blend = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
   const rnd = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
   function R(col, x, y, w, h, r = 0) {
     c.fillStyle = col;
@@ -97,7 +98,7 @@ const Art = (() => {
     flowers() { for (const [x, y, k] of [[-5, -15, 5], [5, -15, 3], [0, -19, 4]]) { L('#4c9a63', 1.5, [0, -4], [x, y]); for (let i = 0; i < 5; i++) O(PAL[k], x + Math.cos(i * 1.26) * 2.6, y + Math.sin(i * 1.26) * 2.6, 2); O('#fff3c4', x, y, 1.6); } R('#9cc9e0', -4, -7, 8, 9, 3); R('#c4e2ef', -3, -6, 2, 6, 1); },
     photo() { R('#8a5a36', -8, -15, 16, 15, 2); R('#cfe7f5', -6, -13, 12, 11); O('#f2c12e', -2, -6, 3); O('#5b74d6', 3, -5, 3); R('#7cc583', -6, -4, 12, 2); },
     mug() { c.strokeStyle = '#d9694f'; c.lineWidth = 2; c.beginPath(); c.arc(5, -4, 3, -1.5, 1.5); c.stroke(); R('#d9694f', -5, -8, 10, 9, 2); O('#5a3a24', 0, -8, 4, 1.6); },
-    lamp() { O(tone(DARK, 20), 0, 0, 6, 2.5); L(DARK, 2, [0, 0], [-4, -9], [3, -16]); P('#f2c12e', [0, -20], [8, -14], [4, -9], [-3, -16]); O('rgba(255,225,130,.35)', 6, -7, 8); },
+    lamp() { O(tone(DARK, 20), 0, 0, 6, 2.5); L(DARK, 2, [0, 0], [-4, -9], [3, -16]); P('#f2c12e', [0, -20], [8, -14], [4, -9], [-3, -16]); },
     books() { R('#5b74d6', -9, -3, 18, 4, 1); R('#e5ae35', -7, -7, 15, 4, 1); R('#d9694f', -8, -11, 16, 4, 1); R('#fff', -6, -10, 6, 1); },
     trophy() { R('#7a5230', -5, -3, 10, 4, 1); R('#e5ae35', -1.5, -8, 3, 6); c.strokeStyle = '#e5ae35'; c.lineWidth = 2; c.beginPath(); c.arc(0, -13, 7, 0, 3.15); c.stroke(); P('#f5c945', [-5, -17], [5, -17], [3, -8], [-3, -8]); R('#ffe594', -3, -16, 2, 6); },
     duck() { O('#f5c945', 0, -4, 7, 5); O('#f5c945', 3, -11, 4.5); P('#ef8a3b', [7, -11], [11, -10], [7, -8.5]); O('#222', 4.5, -12, 0.9); O('#e5ae35', -2, -4, 3.5, 2.5); },
@@ -112,7 +113,7 @@ const Art = (() => {
     gift() { R('#d9434b', -10, -14, 20, 17, 2); R('#eb6169', -11, -16, 22, 5, 2); R('#f5c945', -2, -16, 4, 19); O('#f5c945', -4, -19, 4, 2.6); O('#f5c945', 4, -19, 4, 2.6); },
   };
   function bean(col) { O('rgba(45,32,20,.2)', 0, 3, 16, 10); O(tone(col, -22), 0, 0, 16, 13); O(col, 0, -3, 15, 11); O(tone(col, 22), -3, -6, 8, 5); }
-  function lamp() { O('rgba(255,222,130,.20)', 0, -8, 34, 30); O('rgba(255,222,130,.22)', 0, -10, 20, 18); O(DARK, 0, 6, 8, 3.5); R(DARK, -1.5, -26, 3, 32); P('#f7dc93', [-8, -40], [8, -40], [12, -24], [-12, -24]); P('#fff0c2', [-5, -40], [0, -40], [-1, -24], [-8, -24]); }
+  function lamp() { O(DARK, 0, 6, 8, 3.5); R(DARK, -1.5, -26, 3, 32); P('#f7dc93', [-8, -40], [8, -40], [12, -24], [-12, -24]); P('#fff0c2', [-5, -40], [0, -40], [-1, -24], [-8, -24]); }
 
   // ---------- furniture. Origin is the top-left of its tiles; w and h in px. ----------
   const seat = (w, h, col) => { // sofa-like seat with its back at the top
@@ -156,10 +157,15 @@ const Art = (() => {
     cabinet(w) { cab(w, 6, WOOD); R('rgba(70,40,15,.3)', w / 2, 8, 1, 20); R(DARK, w / 2 - 7, 14, 3, 5, 1); R(DARK, w / 2 + 5, 14, 3, 5, 1); c.translate(14, 0); D.plant(); c.translate(w - 30, 1); D.books(); },
     printer() { cab(32, 0, '#b6bdcd'); R('#eef0f5', 4, -13, 24, 17, 4); R('#454b6b', 7, -9, 18, 4, 1); R('#fff', 9, 1, 14, 9, 1); R('#8ff0b0', 22, -4, 3, 2); },
     lamp() { c.translate(16, 20); lamp(); },
+    streetlamp() {
+      c.translate(16, 20); O('rgba(45,32,20,.2)', 1, 7, 13, 5); O(DARK, 0, 5, 9, 4); R(tone(DARK, 22), -5, -3, 10, 8, 2); R(DARK, -2, -40, 4, 42); R(tone(DARK, 45), -1.2, -40, 1.2, 38);
+      L(DARK, 2, [-7, -34], [7, -34]); P('#e6ebee', [-8, -58], [8, -58], [5.5, -40], [-5.5, -40]); P('#fafcfc', [-5, -58], [0, -58], [-0.5, -40], [-4, -40]);
+      L(DARK, 1.2, [-8, -58], [-5.5, -40]); L(DARK, 1.2, [8, -58], [5.5, -40]); R(DARK, -7, -41, 14, 3, 1); P(DARK, [-11, -57], [11, -57], [4, -64], [-4, -64]); O('#f2c12e', 0, -65, 2);
+    },
     divider(w, h, col) { shadow(0, 14, w, 12, 3); box(tone(col, 30), 0, -8, w, 6, 32, 3); for (let x = 32; x < w; x += 32) R('rgba(40,30,60,.18)', x, -2, 1.5, 32); },
     whiteboard(w) { frame(w, '#c3c9d6', '#fcfdff'); L('#4a5bd4', 1.5, [12, 17], [30, 17]); L('#4a5bd4', 1.5, [12, 22], [24, 22]); c.strokeStyle = '#d9434b'; c.lineWidth = 1.5; c.strokeRect(38, 15, 14, 9); L('#2f9e8f', 1.5, [52, 20], [62, 20]); O('#e5ae35', 69, 20, 5, 4); R('#ffe98a', 78, 14, 8, 7); R('#f9b8cd', 78, 23, 8, 6); },
     tv(w) { R('#14172a', 4, 8, w - 8, 26, 3); const g = c.createLinearGradient(0, 8, w, 34); g.addColorStop(0, '#4a5bd4'); g.addColorStop(1, '#2f9e8f'); c.fillStyle = g; c.fillRect(7, 11, w - 14, 20); [8, 13, 10, 16].forEach((v, i) => R('rgba(255,255,255,.75)', w / 2 - 30 + i * 9, 29 - v, 6, v)); L('rgba(255,255,255,.85)', 1.6, [w / 2 + 10, 25], [w / 2 + 18, 18], [w / 2 + 24, 21], [w / 2 + 32, 14]); },
-    window(w) { R('#fff', 3, 4, w - 6, 31, 2); const g = c.createLinearGradient(0, 6, 0, 33); g.addColorStop(0, theme === 'winter' ? '#a9c3dd' : '#8fcdf2'); g.addColorStop(1, '#e3f4fb'); c.fillStyle = g; c.fillRect(6, 7, w - 12, 25); O('rgba(255,255,255,.9)', w * 0.3, 16, 9, 4); O('rgba(255,255,255,.9)', w * 0.37, 14, 6, 4); P(theme === 'winter' ? '#f3f8fb' : greens()[1], [w * 0.45, 31], [w * 0.6, 24], [w * 0.75, 27], [w - 8, 22], [w - 7, 31]); R('#fff', 6, 30, w - 12, 5); for (const k of [1 / 3, 2 / 3]) R('#fff', w * k - 1, 5, 2.5, 28); R('#dcd5c8', 1, 34, w - 2, 3, 1); },
+    window(w) { R('#fff', 3, 4, w - 6, 31, 2); const g = c.createLinearGradient(0, 6, 0, 33); const sky = (day, dusk, dark) => (night < 0.5 ? blend(day, dusk, night * 2) : blend(dusk, dark, night * 2 - 1)); g.addColorStop(0, sky(theme === 'winter' ? '#a9c3dd' : '#8fcdf2', '#8d86c9', '#1a2358')); g.addColorStop(1, sky('#e3f4fb', '#ffb98a', '#44549a')); c.fillStyle = g; c.fillRect(6, 7, w - 12, 25); c.save(); c.globalAlpha = 1 - night; O('rgba(255,255,255,.9)', w * 0.3, 16, 9, 4); O('rgba(255,255,255,.9)', w * 0.37, 14, 6, 4); c.globalAlpha = Math.max(0, night * 2 - 1); O('#fff6d0', w * 0.22, 15, 5); O(blend('#8d86c9', '#1a2358', Math.max(0, night * 2 - 1)), w * 0.22 + 2.6, 13.6, 4.2); for (const [x, y] of [[0.42, 12], [0.52, 19], [0.6, 11], [0.78, 14], [0.86, 19]]) O('#fff', w * x, y, 1); c.restore(); P(blend(theme === 'winter' ? '#f3f8fb' : greens()[1], '#26315f', night * 0.75), [w * 0.45, 31], [w * 0.6, 24], [w * 0.75, 27], [w - 8, 22], [w - 7, 31]); R('#fff', 6, 30, w - 12, 5); for (const k of [1 / 3, 2 / 3]) R('#fff', w * k - 1, 5, 2.5, 28); R('#dcd5c8', 1, 34, w - 2, 3, 1); },
     art(w, h, col) { R('#6b472c', 3, 9, 26, 24, 2); R('#fbf4e6', 5, 11, 22, 20); O(tone(col, 30), 20, 18, 4); P(col, [5, 31], [13, 18], [21, 31]); P(tone(col, -30), [14, 31], [21, 23], [27, 31]); },
     board(w) { frame(w, WOOD_D, '#d9b384'); R('#fff', 10, 14, 10, 8); R('#ffe98a', 24, 13, 8, 8); R('#a9d8f0', 36, 15, 11, 7); R('#f9b8cd', 14, 24, 8, 6); R('#c4e8b9', 30, 24, 12, 6); for (const [x, y] of [[15, 14], [28, 13], [41, 15]]) O('#d9434b', x, y, 1.3); },
     clock() { O('rgba(45,32,20,.2)', 16, 22, 10); O(DARK, 16, 20, 10.5); O('#fff', 16, 20, 8.5); L(DARK, 1.6, [16, 20], [16, 14]); L(DARK, 1.6, [16, 20], [20, 22]); },
@@ -215,7 +221,10 @@ const Art = (() => {
       if (items[slot]) { c.save(); c.translate(x + ax, y + ay); D[items[slot]](); c.restore(); }
       else if (!own && slot === 'left') { c.save(); c.translate(x + ax, y + ay); D.plant(); c.restore(); }
     }
-    const label = own ? `${own.locked ? '🔒 ' : ''}${own.name}'s desk` : 'Free desk';
+    podName(d, own);
+  }
+  function podName(d, own) {
+    const x = d.x * T, y = d.y * T, label = own ? `${own.locked ? '🔒 ' : ''}${own.name}'s desk` : 'Free desk';
     c.font = '600 11px system-ui'; c.textAlign = 'center'; const w = Math.min(150, c.measureText(label).width + 16);
     R(own ? own.color : 'rgba(255,255,255,.65)', x + 96 - w / 2, y + 93, w, 17, 8.5);
     c.fillStyle = own ? (light(own.color) ? '#1d2030' : '#fff') : '#6b7389'; c.fillText(label, x + 96, y + 105.5, w - 10);
@@ -250,14 +259,14 @@ const Art = (() => {
   function paint(cc, v) {
     c = cc; const lay = MAP.layout;
     const sees = (x, y, w, h) => x < v.x + v.w && x + w > v.x && y < v.y + v.h && y + h > v.y;
-    const seesO = (o) => { const s = MAP.sizeOf(o); return sees(o.x * T - 48, o.y * T - 48, s.w * T + 96, s.h * T + 96); };
+    const seesO = (o) => { const s = MAP.sizeOf(o); return sees(o.x * T - 48, o.y * T - 64, s.w * T + 96, s.h * T + 112); };
     paintFloor(lay.floors.open, 0, 0, MAP.width, MAP.height, v);
     MAP.rooms.forEach((r, i) => paintFloor(lay.floors.rooms[i], r.x * T + 16, r.y * T + 8, (r.w - 1) * T, (r.h - 1) * T, v));
     const objs = lay.objects.filter((o) => o !== hidden && seesO(o)), kind = (o) => MAP.CATALOG[o.t].layer;
     for (const o of objs) if (kind(o) === 'floor') drawObject(c, o);
-    for (const o of objs) if (o.t === 'window') { // daylight on the floor
+    for (const o of objs) if (o.t === 'window' && night < 1) { // daylight on the floor
       const x = o.x * T, y = o.y * T + 39, w = MAP.sizeOf(o).w * T, g = c.createLinearGradient(0, y, 0, y + 90);
-      g.addColorStop(0, 'rgba(255,250,215,.42)'); g.addColorStop(1, 'rgba(255,250,215,0)'); P(g, [x + 6, y], [x + w - 6, y], [x + w + 26, y + 90], [x + 38, y + 90]);
+      g.addColorStop(0, `rgba(255,250,215,${0.42 * (1 - night)})`); g.addColorStop(1, 'rgba(255,250,215,0)'); P(g, [x + 6, y], [x + w - 6, y], [x + w + 26, y + 90], [x + 38, y + 90]);
     }
     lay.pods.forEach((d, i) => { if (d && d !== hidden && sees(d.x * T, d.y * T - 24, 192, 160)) drawPodFloor(d, desks[i]); });
 
@@ -281,16 +290,18 @@ const Art = (() => {
 
   // ---------- cached squares ----------
   const S = 256, LEVELS = [1, 1.5, 2, 3], cache = new Map();
-  let level = 0;
+  let level = 0, stamp = 0; // stamp goes up when the light changes; older squares are then redone one per frame
   function drawFloorplan(ctx, cx, cy, vw, vh, scale) {
     const want = LEVELS.find((l) => l >= scale - 0.01) || 3;
     if (want !== level) { cache.clear(); level = want; }
+    let redo = 1;
     for (let j = Math.max(0, Math.floor(cy / S)); j * S < Math.min(MAP.height, cy + vh); j++) for (let i = Math.max(0, Math.floor(cx / S)); i * S < Math.min(MAP.width, cx + vw); i++) {
       const key = `${i},${j}`; let cv = cache.get(key);
-      if (!cv) { // one spare pixel on each side hides the seams
-        cv = document.createElement('canvas'); cv.width = cv.height = Math.ceil((S + 2) * level);
+      if (!cv || (cv.stamp !== stamp && redo-- > 0)) { // one spare pixel on each side hides the seams
+        cache.delete(key); cv = document.createElement('canvas'); cv.stamp = stamp; cv.width = cv.height = Math.ceil((S + 2) * level);
         const x = cv.getContext('2d'); x.setTransform(level, 0, 0, level, (1 - i * S) * level, (1 - j * S) * level);
         paint(x, { x: i * S - 1, y: j * S - 1, w: S + 2, h: S + 2 });
+        if (night) { Light.lay(x); c = x; MAP.layout.pods.forEach((d, n) => { if (d && d !== hidden) podName(d, desks[n]); }); } // desk names again on top, so they stay readable
         if (cache.size > 60) cache.delete(cache.keys().next().value);
       } else cache.delete(key);
       cache.set(key, cv);
@@ -332,7 +343,8 @@ const Art = (() => {
     drawDecor(cc, k) { c = cc; D[k](); },
     drawFloorSample(cc, style, w, h) { c = cc; paintFloor(style, 0, 0, w, h, { x: 0, y: 0, w, h }); },
     hide(o) { hidden = o; },
-    set(p) { if (p.theme) theme = p.theme; if (p.desks) desks = p.desks; if (p.decor) decor = p.decor; cache.clear(); },
-    get theme() { return theme; },
+    set(p) { if (p.theme) theme = p.theme; if (p.desks) desks = p.desks; if (p.decor) decor = p.decor; rev++; cache.clear(); },
+    setNight(n) { if (Math.abs(n - night) > 0.1) cache.clear(); if (n !== night) stamp++; night = n; },
+    get theme() { return theme; }, get desks() { return desks; }, get decor() { return decor; }, get rev() { return rev; },
   };
 })();

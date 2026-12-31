@@ -22,8 +22,9 @@ Audio and screens go directly between browsers (WebRTC). The server only keeps p
 - **Links:** select an object in the map maker and paste a link. Clicking that object then offers to open it.
 - **Your desk:** claim one, then **Decorate** it or **Lock** it. While it's locked, nobody else can walk in or hear you from outside. Only its owner can lock or unlock it, admins included, and it stays locked until they unlock it. Desks, decorations and the map are saved in `DATA_DIR/office.json`.
 - **Lounge** plays soft music that each person can switch off. 🎉 throws confetti.
+- **Day and night:** the office follows each person's own computer clock. It dims a little between 5:30 and 8 PM, lamps come on one by one, and it brightens again between 6 and 7:30 AM. Add `?hour=21` to the address to preview another time. The map maker always shows daylight.
 
-Code: `public/map.js` (rooms, object catalog, built-in layout, checks; shared with the server), `public/art.js` (drawing), `public/mapmaker.js`, `public/extras.js`, `public/together.js` (the panel at the top), `office.js` (saving).
+Code: `public/map.js` (rooms, object catalog, built-in layout, checks; shared with the server), `public/art.js` (drawing), `public/light.js` (day and night), `public/mapmaker.js`, `public/extras.js`, `public/together.js` (the panel at the top), `office.js` (saving).
 
 ## Run locally
 ```

@@ -98,6 +98,8 @@ io.on('connection', (socket) => {
     if (!user) return ack({ error: 'Please log in again' });
     data = data || {};
     if (ACCESS_CODE && !sameCode(data.code || '', ACCESS_CODE)) return ack({ error: 'Wrong access code' });
+    // A tab from before an update that added new kinds of objects can't draw this map. An error here makes it reload.
+    if (data.prev && data.kinds !== Object.keys(MAP.CATALOG).length) return ack({ error: 'Hovr was updated' });
     // Back after a dropped connection: clear out the old copy of them if it is still standing there.
     const old = players.get(data.prev);
     if (old && old.email === user.email) io.sockets.sockets.get(old.id)?.disconnect(true);

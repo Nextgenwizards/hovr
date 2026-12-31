@@ -16,7 +16,7 @@ try { db = { ...db, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch (e) 
   }
 }
 const saved = db.layout && MAP.clean(db.layout);
-if (saved) MAP.load(saved);
+if (saved) MAP.load(db.layout = MAP.addStreetLamps(saved)); // maps saved before street lamps existed get them once
 for (const k of Object.keys(db.desks)) if (!MAP.pods[k]) delete db.desks[k];
 
 function save() {
