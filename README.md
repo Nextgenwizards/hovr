@@ -12,7 +12,7 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 ## Team features
 - **Emotes:** the 😀 button or keys 1 to 4 float an emote above you. Key 5 raises your hand until you press it again.
 - **Status:** Available, Busy, Away or Do not disturb, shown as a dot by your name. Do not disturb silences everything, blocks waves, turns your mic off and blurs your view of the office.
-- **Wave and find:** in the 👥 list, wave at someone or click their name to walk to them. Clicking the name above someone's head works too.
+- **Wave and find:** in the 👥 list, wave at someone (you both get a sound and a notice) or click their name to run to them. Clicking the name above someone's head works too.
 
 Audio and screens go directly between browsers (WebRTC). The server only keeps positions and helps browsers find each other.
 

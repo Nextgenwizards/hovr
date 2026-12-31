@@ -1,4 +1,4 @@
-// Team features: emotes, raised hand, status, do not disturb, waves, and walking to a teammate.
+// Team features: emotes, raised hand, status, do not disturb, waves, and going to a teammate.
 // Loaded after app.js and shares its globals (me, others, socket, toast, sound, findPath...).
 const EMOTES = ['👍', '👏', '😂', '❤️', '✋'];
 const HAND = '✋';          // stays up until you lower it; the rest float away
@@ -122,12 +122,19 @@ function wave(p) {
   socket.emit('wave', p.id, (r) => {
     if (r === 'dnd') toast(`${p.name} is on do not disturb, so your wave wasn't sent`);
     else if (r === 'wait') toast(`You just waved at ${p.name}`);
-    else if (r === 'ok') toast(`You waved at ${p.name}`);
+    else if (r === 'ok') {
+      sound('waved');
+      showEmote(me, '👋');
+      const card = document.createElement('div'); card.className = 'wave sent'; card.textContent = `👋 You waved at ${p.name}`;
+      $('waves').append(card); setTimeout(() => card.remove(), 4000);
+    }
   });
 }
 
-// ---------- walk to a teammate ----------
-function walkTo(id) {
+// ---------- go to a teammate ----------
+// A quick run along the floor that you and everyone else can see.
+const DASH = 900; // px per second
+function dashTo(id, tries = 0) {
   const p = others.get(id), T = MAP.T;
   if (!p) return toast('They have left');
   if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
@@ -144,8 +151,16 @@ function walkTo(id) {
     const tiles = findPath(Math.floor(me.x / T), Math.floor(me.y / T), x, y);
     if (!tiles) continue;
     path = tiles.slice(1).map(([tx, ty]) => [(tx + 0.5) * T, (ty + 0.5) * T]);
-    if (!path.length) path = null;
-    return toast(`Walking to ${p.name}`);
+    if (!path.length) { path = null; return; }
+    path.speed = DASH;
+    path.onArrive = () => {
+      if (others.get(id) !== p) return;
+      // They may have moved on meanwhile: follow, but not forever.
+      if (tries < 3 && (p.room !== me.room || Math.hypot(me.x - p.x, me.y - p.y) > 110)) return dashTo(id, tries + 1);
+      me.d = Math.atan2(p.y - me.y, p.x - me.x);
+    };
+    if (!tries) toast(`Going to ${p.name}`);
+    return;
   }
   toast(`Can't get to ${p.name}`);
 }
@@ -157,7 +172,7 @@ function nameAt(e) {
 canvas.addEventListener('click', (e) => {
   if (!me || onMyBall(e)) return;
   const p = nameAt(e);
-  if (p && e.detail < 2) walkTo(p.id);
+  if (p && e.detail < 2) dashTo(p.id);
 });
 canvas.addEventListener('mousemove', (e) => { if (me) canvas.style.cursor = nameAt(e) ? 'pointer' : ''; });
 

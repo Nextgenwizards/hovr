@@ -208,11 +208,17 @@ function step(dt) {
   if (keys.has('s') || keys.has('arrowdown')) dy += 1;
   if (dx || dy) path = null;            // keys cancel an auto-walk
   if (!dx && !dy && path) {
-    const [wx, wy] = path[0];
-    const ddx = wx - me.x, ddy = wy - me.y, dist = Math.hypot(ddx, ddy);
-    const stepLen = SPEED * 0.8 * dt;
-    if (dist <= stepLen) { me.x = wx; me.y = wy; path.shift(); if (!path.length) path = null; }
-    else { me.d = Math.atan2(ddy, ddx); me.x += (ddx / dist) * stepLen; me.y += (ddy / dist) * stepLen; }
+    let left = (path.speed || SPEED * 0.8) * dt;
+    while (path && left > 0) {
+      const [wx, wy] = path[0];
+      const ddx = wx - me.x, ddy = wy - me.y, dist = Math.hypot(ddx, ddy);
+      if (dist > 0) me.d = Math.atan2(ddy, ddx);
+      if (dist <= left) {
+        me.x = wx; me.y = wy; left -= dist;
+        const done = path; done.shift();
+        if (!done.length) { path = null; if (done.onArrive) done.onArrive(); }
+      } else { me.x += (ddx / dist) * left; me.y += (ddy / dist) * left; left = 0; }
+    }
     moving = true;
   } else moving = !!(dx || dy);
   if (moving && (dx || dy)) {
@@ -418,7 +424,7 @@ function renderPeople() {
     meta.textContent = (p.hand ? '✋ ' : '') + (p.sharing ? '🖥️ ' : '') + (p.muted ? '🔇' : '');
     row.append(dot, name, stateDot(p.state), meta);
     if (p !== me) {
-      name.className = 'walk'; name.title = `Walk to ${p.name}`; name.onclick = () => walkTo(p.id);
+      name.className = 'walk'; name.title = `Go to ${p.name}`; name.onclick = () => dashTo(p.id);
       const b = document.createElement('button'); b.textContent = '👋 Wave';
       b.onclick = () => wave(p);
       row.append(b);
@@ -435,31 +441,16 @@ function toast(msg) {
 // ---------- waves ----------
 function showWave({ from, name }) {
   sound('wave');
+  if (others.has(from)) showEmote(others.get(from), '👋');
   const card = document.createElement('div'); card.className = 'wave';
   const text = document.createElement('span'); text.textContent = `👋 ${name} waved at you`;
   const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
   const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Dismiss';
   const close = () => card.remove();
-  go.onclick = () => { close(); goTo(from); };
+  go.onclick = () => { close(); dashTo(from); };
   no.onclick = close;
   card.append(text, go, no); $('waves').append(card);
   setTimeout(close, 30000);
-}
-
-// Jump to a free spot right next to someone.
-function goTo(id) {
-  path = null;
-  const p = others.get(id);
-  if (!p) return toast('They have left');
-  if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
-  for (const dist of [36, 56, 80]) {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.PI / 2;
-      const x = p.x + Math.cos(a) * dist, y = p.y + Math.sin(a) * dist;
-      if (!blocked(x, y) && MAP.roomAt(x, y) === MAP.roomAt(p.x, p.y)) { me.x = x; me.y = y; me.d = a + Math.PI; return; }
-    }
-  }
-  me.x = p.x; me.y = p.y;
 }
 
 // ---------- personal desks ----------
@@ -502,18 +493,21 @@ const TUNES = {
   micOff: [[880, 0], [560, 0.09]],
   near: [[523, 0], [784, 0.11]],
   away: [[587, 0], [392, 0.13]],
-  wave: [[784, 0], [988, 0.1], [1319, 0.2]],
+  wave: [[784, 0], [988, 0.1], [1319, 0.2], [784, 0.55], [988, 0.65], [1319, 0.75]], // someone waved at you
+  waved: [[988, 0], [1319, 0.1]],                                               // your wave arrived
 };
 function sound(name) {
   if (silent()) return;
   try {
     sfx = sfx || new AudioContext();
+    if (sfx.state !== 'running') sfx.resume();
+    const loud = name === 'wave' ? 0.25 : 0.12; // a wave should be noticed from another window
     const t0 = sfx.currentTime + 0.01;
     for (const [f, at] of TUNES[name]) {
       const o = sfx.createOscillator(), g = sfx.createGain();
       o.type = 'sine'; o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, t0 + at);
-      g.gain.exponentialRampToValueAtTime(0.12, t0 + at + 0.015);
+      g.gain.exponentialRampToValueAtTime(loud, t0 + at + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.22);
       o.connect(g).connect(sfx.destination);
       o.start(t0 + at); o.stop(t0 + at + 0.25);

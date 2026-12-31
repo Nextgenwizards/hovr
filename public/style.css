@@ -48,7 +48,7 @@ input:focus { border-color: #4a5bd4; }
 #stageClose { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #fff; font-size: 18px; }
 #people button { margin-left: 6px; border: 0; border-radius: 8px; background: #eef0ff; color: #4a5bd4; padding: 4px 8px; font-size: 12px; font-weight: 600; }
 #people button:disabled { opacity: .5; cursor: default; }
-#waves { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+#waves { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; z-index: 11; }
 .wave { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); display: flex; align-items: center; gap: 10px; font-size: 14px; animation: pop .25s ease-out; }
 .wave button { border: 0; border-radius: 9px; padding: 7px 12px; font-weight: 600; }
 .wave .go { background: #4a5bd4; color: #fff; }
@@ -160,3 +160,4 @@ input:focus { border-color: #4a5bd4; }
 /* do not disturb: blur the office but keep the controls sharp (and the map while editing it) */
 #canvas { transition: filter .35s; }
 .dnd:not(.making) #canvas { filter: blur(7px); }
+.wave.sent { padding: 9px 14px; }
