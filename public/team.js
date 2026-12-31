@@ -7,7 +7,7 @@ const STATES = {
   available: { label: 'Available', color: '#2fd07f' },
   busy: { label: 'Busy', color: '#f0444f' },
   away: { label: 'Away', color: '#f2b92e' },
-  dnd: { label: 'Do not disturb', color: '#f0444f', note: 'No sound, no waves, mic off' },
+  dnd: { label: 'Do not disturb', color: '#f0444f', note: 'No sound or waves, mic off, office blurred' },
 };
 const isDnd = () => !!me && me.state === 'dnd';
 const silent = () => !speakerOn || isDnd();
@@ -94,6 +94,8 @@ function setState(state) {
   socket.emit('status', { state });
   if (wasDnd && state !== 'dnd' && micStream) toast('You can hear people again. Your mic is still off.');
   $('speakerBtn').classList.toggle('off', silent());
+  document.body.classList.toggle('dnd', state === 'dnd'); // blurs the office, see style.css
+  if (!wasDnd && state === 'dnd') toast('Do not disturb is on. Change your status to come back.');
   updateConnections(); renderState(); renderPeople();
 }
 function renderState() {
@@ -111,7 +113,7 @@ function renderState() {
 
 // Popups above the bar: one open at a time, closed by a click elsewhere.
 for (const [btn, menu] of [['emoteBtn', 'emoteMenu'], ['statusBtn', 'statusMenu']]) {
-  $(btn).onclick = () => { $(menu).hidden = !$(menu).hidden; };
+  $(btn).onclick = () => { $(menu).hidden = !$(menu).hidden; $('toast').hidden = true; }; // the toast would cover the menu
   addEventListener('pointerdown', (e) => { if (!$(menu).contains(e.target) && !$(btn).contains(e.target)) $(menu).hidden = true; });
 }
 
