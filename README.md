@@ -51,5 +51,5 @@ Without a TURN server, most people connect fine, but people behind strict office
 
 ## Limits
 - Everyone connects to everyone nearby directly, so a single room works best with up to about 8 to 10 people talking.
-- Accounts: only people the admin adds can log in. The admin panel (🛡️) adds people, copies login links, and removes people (they are kicked out at once).
+- Accounts: only people the admin adds can log in. The admin panel (🛡️) adds people, copies login links, makes other people admins, and removes people (they are kicked out at once). The `ADMIN_EMAIL` person always stays an admin.
 - Desktop browsers only for now (no touch controls). Screen sharing needs Chrome, Edge or Firefox on a computer.

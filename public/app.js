@@ -614,8 +614,20 @@ async function renderUsers() {
     lb.style.background = '#eef0ff'; lb.style.color = '#4a5bd4';
     lb.onclick = async () => { const r = await post('/admin/users/' + encodeURIComponent(u.email) + '/link'); if (r.ok) copyLink(r.data.link, u.email); };
     row.append(lb);
-    if (u.role === 'admin') { const t = document.createElement('em'); t.textContent = 'admin'; row.append(t); }
-    else {
+    const isAdmin = u.role === 'admin';
+    if (isAdmin) { const t = document.createElement('em'); t.textContent = 'admin'; row.append(t); }
+    if (!isAdmin || (!u.owner && u.email !== account.email)) {
+      const rb = document.createElement('button'); rb.textContent = isAdmin ? 'Remove admin' : 'Make admin';
+      if (!isAdmin) { rb.style.background = '#eef0ff'; rb.style.color = '#4a5bd4'; }
+      rb.onclick = async () => {
+        if (rb.textContent !== 'Sure?') { rb.textContent = 'Sure?'; return; }
+        const r = await post('/admin/users/' + encodeURIComponent(u.email) + '/role', { role: isAdmin ? 'member' : 'admin' });
+        toast(r.ok ? `${u.email} is ${isAdmin ? 'no longer' : 'now'} an admin. They see the change after a page refresh.` : r.data.error || 'Could not change that');
+        renderUsers();
+      };
+      row.append(rb);
+    }
+    if (!isAdmin) {
       const b = document.createElement('button'); b.textContent = 'Remove';
       b.onclick = async () => {
         if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; }
