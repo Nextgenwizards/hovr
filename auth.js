@@ -110,7 +110,7 @@ function mount(app, { onRemove }) {
     if (!u || u.role !== 'admin') return res.status(403).json({ error: 'Admins only' });
     req.user = u; next();
   };
-  app.get('/admin/users', admin, (_req, res) => res.json(Object.values(db.users).map(({ email, role, addedAt, pass }) => ({ email, role, addedAt, active: !!pass }))));
+  app.get('/admin/users', admin, (_req, res) => res.json(Object.values(db.users).map(({ email, role, addedAt, pass }) => ({ email, role, addedAt, active: !!pass, owner: email === ADMIN_EMAIL }))));
   app.post('/admin/users', admin, (req, res) => {
     const email = normEmail(req.body && req.body.email);
     if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email' });
@@ -122,6 +122,17 @@ function mount(app, { onRemove }) {
     const u = db.users[normEmail(req.params.email)];
     if (!u) return res.status(404).json({ error: 'Not found' });
     res.json({ link: inviteLink(base(req), u, newInvite(u)) });
+  });
+  // Make someone an admin, or take it away. Checked on every request, so it applies at once.
+  app.post('/admin/users/:email/role', admin, (req, res) => {
+    const u = db.users[normEmail(req.params.email)];
+    const role = req.body && req.body.role;
+    if (!u) return res.status(404).json({ error: 'Not found' });
+    if (role !== 'admin' && role !== 'member') return res.status(400).json({ error: 'Unknown role' });
+    if (role === 'member' && u.email === ADMIN_EMAIL) return res.status(400).json({ error: 'The main admin always stays an admin' });
+    if (role === 'member' && u === req.user) return res.status(400).json({ error: "You can't remove your own admin access" });
+    u.role = role; save();
+    res.json({ ok: true, role });
   });
   app.delete('/admin/users/:email', admin, (req, res) => {
     const email = normEmail(req.params.email);

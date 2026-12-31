@@ -69,8 +69,8 @@ input:focus { border-color: #4a5bd4; }
 #addUser { display: flex; gap: 6px; margin-bottom: 8px; }
 #addUser input { flex: 1; padding: 7px 10px; font-size: 14px; }
 #addUser button, #userList button { border: 0; border-radius: 8px; padding: 6px 10px; font-weight: 600; background: #4a5bd4; color: #fff; }
-#userList div { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; border-top: 1px solid #eef0f6; }
-#userList span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#userList div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; border-top: 1px solid #eef0f6; }
+#userList span { flex: 1 0 100%; overflow-wrap: anywhere; }
 #userList button { background: #fde8ea; color: #c22; }
 #userList em { color: #889; font-style: normal; font-size: 12px; }
 
