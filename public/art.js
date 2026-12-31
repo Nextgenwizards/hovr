@@ -215,7 +215,7 @@ const Art = (() => {
       if (items[slot]) { c.save(); c.translate(x + ax, y + ay); D[items[slot]](); c.restore(); }
       else if (!own && slot === 'left') { c.save(); c.translate(x + ax, y + ay); D.plant(); c.restore(); }
     }
-    const label = own ? `${own.name}'s desk` : 'Free desk';
+    const label = own ? `${own.locked ? '🔒 ' : ''}${own.name}'s desk` : 'Free desk';
     c.font = '600 11px system-ui'; c.textAlign = 'center'; const w = Math.min(150, c.measureText(label).width + 16);
     R(own ? own.color : 'rgba(255,255,255,.65)', x + 96 - w / 2, y + 93, w, 17, 8.5);
     c.fillStyle = own ? (light(own.color) ? '#1d2030' : '#fff') : '#6b7389'; c.fillText(label, x + 96, y + 105.5, w - 10);

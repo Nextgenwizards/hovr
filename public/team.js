@@ -137,7 +137,8 @@ const DASH = 900; // px per second
 function dashTo(id, tries = 0) {
   const p = others.get(id), T = MAP.T;
   if (!p) return toast('They have left');
-  if (lockedFor(p.x, p.y)) return toast(`${p.name} is in a locked room`);
+  const shut = lockedFor(p.x, p.y);
+  if (shut) return toast(`${p.name} is ${shut === 'room' ? 'in a locked room' : 'at a locked desk'}`);
   if (me.room === p.room && Math.hypot(me.x - p.x, me.y - p.y) < 50) return toast(`You're already next to ${p.name}`);
   const px = Math.floor(p.x / T), py = Math.floor(p.y / T), room = MAP.roomAt(p.x, p.y);
   // Free tiles around them, on their side of any wall, nearest first.
