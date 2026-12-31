@@ -127,6 +127,15 @@ io.on('connection', (socket) => {
     io.to(to).emit('wink', { from: p.id, name: p.name });
   });
 
+  // Bounce: a player clicked their own ball. Others see it hop too.
+  let lastBounce = 0;
+  socket.on('bounce', () => {
+    const now = Date.now();
+    if (!players.has(socket.id) || now - lastBounce < 800) return;
+    lastBounce = now;
+    socket.to('space').emit('bounce', socket.id);
+  });
+
   socket.on('room:lock', (m) => {
     const p = players.get(socket.id);
     if (!p || !m || p.room < 0 || m.room !== p.room) return;

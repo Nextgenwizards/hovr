@@ -10,12 +10,13 @@ function shade(hex, amt) {
 }
 
 // Everyone is a blob that squishes as it moves; its eyes look where it's heading.
-function drawAvatar(ctx, _shape, color, x, y, dir, t, moving) {
+function drawAvatar(ctx, _shape, color, x, y, dir, t, moving, lift = 0) {
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = 'rgba(0,0,0,.18)';
   ctx.beginPath(); ctx.ellipse(0, 13, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill();
   const s = moving ? 1 + Math.sin(t / 90) * 0.08 : 1 + Math.sin(t / 400) * 0.03;
+  ctx.translate(0, -lift);
   ctx.scale(1 / s, s);
   ctx.fillStyle = color;
   ctx.beginPath();

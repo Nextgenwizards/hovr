@@ -129,6 +129,7 @@ function start(res) {
   });
   socket.on('signal', ({ from, data }) => peers.handle(from, data));
   socket.on('wink', showWink);
+  socket.on('bounce', (id) => { const p = others.get(id); if (p) p.bounceAt = performance.now(); });
   socket.on('desks', (d) => { desks = d; lastPod = -2; });
   socket.on('locks', (l) => { locks = l; renderBanner(); });
   socket.on('snap', (pos) => { me.x = pos.x; me.y = pos.y; toast('That room is locked'); });
@@ -314,13 +315,14 @@ function draw(t) {
       ctx.strokeStyle = `rgba(47,181,124,${Math.min(1, p.level * 8)})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke();
     }
-    drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving);
+    const lift = bounceLift(p, t);
+    drawAvatar(ctx, p.shape, p.color, x, y, p.d || 0, t, mine ? moving : p.moving, lift);
     ctx.font = '600 11px system-ui'; ctx.textAlign = 'center';
     const label = (pst === 'failed' ? '⚠️ ' : pst === 'connecting' || pst === 'new' ? '⏳ ' : '') + (p.muted ? '🔇 ' : '') + (p.sharing ? '🖥️ ' : '') + p.name;
     const w = ctx.measureText(label).width + 10;
     ctx.fillStyle = mine ? 'rgba(74,91,212,.9)' : connected ? 'rgba(47,140,100,.9)' : 'rgba(29,32,48,.75)';
-    roundRect(ctx, x - w / 2, y - 36, w, 16, 8); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 24);
+    roundRect(ctx, x - w / 2, y - 36 - lift, w, 16, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 24 - lift);
   }
 }
 
@@ -553,6 +555,21 @@ function renderBanner() {
   b.append(text, btn);
 }
 
+// ---------- click your own ball to bounce ----------
+const BOUNCE_MS = 1000;
+function bounceLift(p, t) { // three hops, each lower than the last
+  const k = (t - p.bounceAt) / BOUNCE_MS;
+  return k > 0 && k < 1 ? Math.abs(Math.sin(k * Math.PI * 3)) * 26 * (1 - k) : 0;
+}
+function onMyBall(e) {
+  return Math.hypot(cam.x + e.clientX / zoom - me.x, cam.y + e.clientY / zoom - me.y) <= 18;
+}
+canvas.addEventListener('click', (e) => {
+  if (!me || !onMyBall(e) || performance.now() - me.bounceAt < BOUNCE_MS) return;
+  me.bounceAt = performance.now();
+  socket.emit('bounce');
+});
+
 // ---------- double-click to travel ----------
 // Finds a route over the tile grid (around walls and furniture) and walks it.
 let path = null;
@@ -577,7 +594,7 @@ function findPath(fx, fy, tx, ty) {
   return null;
 }
 canvas.addEventListener('dblclick', (e) => {
-  if (!me) return;
+  if (!me || onMyBall(e)) return;
   const x = cam.x + e.clientX / zoom, y = cam.y + e.clientY / zoom, T = MAP.T;
   if (lockedFor(x, y)) return toast('That room is locked');
   let gx = Math.floor(x / T), gy = Math.floor(y / T);
