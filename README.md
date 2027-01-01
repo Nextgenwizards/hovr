@@ -14,6 +14,7 @@ A small 2D virtual office. Pick an avatar (ball, car, UFO or blob), move around 
 - **Emotes:** the 😀 button or keys 1 to 4 float an emote above you. Key 5 raises your hand until you press it again.
 - **Status:** Available, Busy, Away or Do not disturb, shown as a dot by your name. Do not disturb silences everything, blocks waves, turns your mic off and blurs your view of the office.
 - **Wave and find:** in the 👥 list, wave at someone (you both get a sound and a notice) or click their name to run to them.
+- **Look around:** drag the map to see another part of the office; walking or **Back to me** brings you back. Zooming out all the way shows the whole office.
 - **Click someone** (their ball, their name, or their face in the together panel) to wave or go to them. If they're on do not disturb, it says so instead of offering a wave.
 - **Mute someone:** point at their face in the together panel and press **Mute**, or use the 👥 list. It turns their microphone off for everybody; they're told who did it and can unmute themselves. Nobody can turn on someone else's microphone.
 

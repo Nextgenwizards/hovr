@@ -231,3 +231,9 @@ input:focus { border-color: #4a5bd4; }
 .face:hover .mute, .face .mute:focus-visible { opacity: 1; }
 .face.muted .mute { display: none; }
 #together.mini .face .mute { inset: auto 3px 3px; padding: 2px 0; font-size: 11px; }
+
+/* Dragging the map to look around */
+#canvas { touch-action: pinch-zoom; }
+.canpan:not(.making) #canvas { cursor: grab; }
+.panning:not(.making) #canvas { cursor: grabbing !important; }
+#backBtn { top: auto; bottom: 26px; background: #4a5bd4; box-shadow: 0 6px 20px rgba(0,0,0,.3); z-index: 4; }
