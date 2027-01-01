@@ -493,8 +493,9 @@ function renderPeople() {
     row.append(dot, name, stateDot(p.state), meta);
     if (p !== me) {
       name.className = 'walk'; name.title = `Go to ${p.name}`; name.onclick = () => dashTo(p.id);
-      const b = document.createElement('button'); b.textContent = '👋 Wave';
-      b.onclick = () => wave(p);
+      const dnd = p.state === 'dnd', b = document.createElement(dnd ? 'small' : 'button');
+      b.textContent = dnd ? 'Do not disturb' : '👋 Wave';
+      if (!dnd) b.onclick = () => wave(p);
       if (!p.muted) {
         const m = document.createElement('button'); m.textContent = 'Mute'; m.title = `Turn off ${p.name}'s microphone for everybody`;
         m.onclick = () => mute(p);

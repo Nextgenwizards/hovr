@@ -203,7 +203,8 @@ function renderPersonMenu() {
     b.onclick = () => { closePersonMenu(); act(p); };
     return b;
   };
-  box.replaceChildren(head, item('👋 Wave', wave), item('🏃 Go to them', () => dashTo(p.id)));
+  const dnd = document.createElement('p'); dnd.textContent = `${p.name} is on do not disturb`;
+  box.replaceChildren(head, p.state === 'dnd' ? dnd : item('👋 Wave', wave), item('🏃 Go to them', () => dashTo(p.id)));
 }
 function closePersonMenu() { menuFor = null; renderPersonMenu(); }
 function openPersonMenu(p, e) {
