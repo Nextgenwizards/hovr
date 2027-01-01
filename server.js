@@ -81,9 +81,11 @@ function claimDesk(p, idx) {
 }
 let moved = false;
 
+// Stays the same when someone reconnects (their id doesn't), without giving away their email.
+const whoIs = (email) => crypto.createHash('sha256').update(email).digest('hex').slice(0, 16);
 function publicPlayer(p) {
-  const { id, name, shape, color, x, y, d, room, muted, sharing, state, hand } = p;
-  return { id, name, shape, color, x, y, d, room, muted, sharing, state, hand };
+  const { id, who, name, shape, color, x, y, d, room, muted, sharing, state, hand } = p;
+  return { id, who, name, shape, color, x, y, d, room, muted, sharing, state, hand };
 }
 function sameCode(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
@@ -110,7 +112,7 @@ io.on('connection', (socket) => {
     const color = /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#5b8def';
     const s = MAP.spawn;
     const p = {
-      id: socket.id, email: user.email, name, shape, color,
+      id: socket.id, who: whoIs(user.email), email: user.email, name, shape, color,
       x: s.x + (Math.random() - 0.5) * 240, y: s.y + (Math.random() - 0.5) * 60,
       d: 0, room: -1, muted: true, sharing: false, state: 'available', hand: false,
     };
@@ -160,7 +162,7 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (now - (lastWave.get(to) || 0) < 10000) return ack('wait');
     lastWave.set(to, now);
-    io.to(to).emit('wave', { from: p.id, name: p.name });
+    io.to(to).emit('wave', { who: p.who, name: p.name });
     ack('ok');
   });
 

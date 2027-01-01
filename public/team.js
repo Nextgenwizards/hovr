@@ -131,6 +131,55 @@ function wave(p) {
   });
 }
 
+// Waves at you stay up, one card per person, until you go to them or dismiss it, so you see them after a break.
+// They are also kept for this tab, because an update can reload the page while you're away.
+const waves = new Map(); // who -> { name, at, card, when }
+function waveAge(at) {
+  const m = Math.floor((Date.now() - at) / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  const ago = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+  return m < 1 ? 'just now' : h < 1 ? ago(m, 'min') : d < 1 ? ago(h, 'hour') : ago(d, 'day');
+}
+function saveWaves() {
+  sessionStorage.hovrWaves = JSON.stringify({ email: account.email, list: [...waves].map(([who, { name, at }]) => ({ who, name, at })) });
+}
+function addWave({ who, name, at }) {
+  waves.get(who)?.card.remove(); waves.delete(who); // waving again moves them back to the top with a new time
+  const card = document.createElement('div'); card.className = 'wave';
+  const text = document.createElement('span'), when = document.createElement('small');
+  text.textContent = `👋 ${name} waved at you`; when.textContent = waveAge(at); when.title = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  text.append(when);
+  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
+  const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Dismiss';
+  go.onclick = () => {
+    const p = [...others.values()].find((o) => o.who === who);
+    if (p) dashTo(p.id); // takes the card away once you're on your way
+    else toast(`${name} isn't in the office right now`);
+  };
+  no.onclick = () => clearWave(who);
+  card.append(text, go, no); $('waves').prepend(card);
+  waves.set(who, { name, at, card, when });
+}
+function clearWave(who) {
+  if (!waves.has(who)) return;
+  waves.get(who).card.remove(); waves.delete(who); saveWaves();
+}
+function showWave({ who, name }) {
+  sound('wave');
+  const p = [...others.values()].find((o) => o.who === who);
+  if (p) showEmote(p, '👋');
+  addWave({ who, name, at: Date.now() });
+  saveWaves();
+}
+function tickWaves() { for (const w of waves.values()) w.when.textContent = waveAge(w.at); }
+function restoreWaves() {
+  try {
+    const saved = JSON.parse(sessionStorage.hovrWaves);
+    if (saved.email === account.email) saved.list.forEach(addWave);
+  } catch { /* nothing saved */ }
+  setInterval(tickWaves, 10000);
+  document.addEventListener('visibilitychange', tickWaves); // timers run slowly in a background tab
+}
+
 // ---------- go to a teammate ----------
 // A quick run along the floor that you and everyone else can see.
 const DASH = 900; // px per second
@@ -139,7 +188,7 @@ function dashTo(id, tries = 0) {
   if (!p) return toast('They have left');
   const shut = lockedFor(p.x, p.y);
   if (shut) return toast(`${p.name} is ${shut === 'room' ? 'in a locked room' : 'at a locked desk'}`);
-  if (me.room === p.room && Math.hypot(me.x - p.x, me.y - p.y) < 50) return toast(`You're already next to ${p.name}`);
+  if (me.room === p.room && Math.hypot(me.x - p.x, me.y - p.y) < 50) { clearWave(p.who); return toast(`You're already next to ${p.name}`); }
   const px = Math.floor(p.x / T), py = Math.floor(p.y / T), room = MAP.roomAt(p.x, p.y);
   // Free tiles around them, on their side of any wall, nearest first.
   const spots = [];
@@ -151,6 +200,7 @@ function dashTo(id, tries = 0) {
   for (const [x, y] of spots) {
     const tiles = findPath(Math.floor(me.x / T), Math.floor(me.y / T), x, y);
     if (!tiles) continue;
+    clearWave(p.who);
     path = tiles.slice(1).map(([tx, ty]) => [(tx + 0.5) * T, (ty + 0.5) * T]);
     if (!path.length) { path = null; return; }
     path.speed = DASH;
@@ -226,5 +276,6 @@ canvas.addEventListener('mousemove', (e) => { if (me) canvas.style.cursor = !Mak
 
 function startTeam() {
   socket.on('emote', ({ id, e }) => { const p = others.get(id); if (p && EMOTES[e]) showEmote(p, EMOTES[e]); });
+  restoreWaves();
   renderState();
 }
