@@ -532,21 +532,6 @@ function toast(msg, ms = 3500) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), ms);
 }
 
-// ---------- waves ----------
-function showWave({ from, name }) {
-  sound('wave');
-  if (others.has(from)) showEmote(others.get(from), '👋');
-  const card = document.createElement('div'); card.className = 'wave';
-  const text = document.createElement('span'); text.textContent = `👋 ${name} waved at you`;
-  const go = document.createElement('button'); go.className = 'go'; go.textContent = 'Go to them';
-  const no = document.createElement('button'); no.className = 'no'; no.textContent = 'Dismiss';
-  const close = () => card.remove();
-  go.onclick = () => { close(); dashTo(from); };
-  no.onclick = close;
-  card.append(text, go, no); $('waves').append(card);
-  setTimeout(close, 30000);
-}
-
 // ---------- personal desks ----------
 function myDesk() { return Object.keys(desks).find((k) => desks[k].email === account.email); }
 
