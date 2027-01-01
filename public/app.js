@@ -14,6 +14,7 @@ const others = new Map();   // id -> player with rx/ry render position
 const keys = new Set();
 let kicked = false;
 const camOff = { x: 0, y: 0 };
+let pan = null, returning = false; // dragging the map, and gliding back to yourself
 const camPad = { l: 0, t: 0, b: 0 }; // room for the map maker's panels
 let micStream = null, micAnalyser = null, muted = false, speakerOn = true, screenStream = null;
 let lastSent = '', lastRoom = -2, moving = false, desks = {}, lastPod = -2, locks = {}, cam = { x: 0, y: 0 };
@@ -289,16 +290,35 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
+// Zoomed out all the way, the whole office fits between the panels and the button bar.
+const BAR = 84;
+let minZoom = 0.6;
+function fitZoom() {
+  return Math.min(0.6, (innerWidth - camPad.l) / MAP.width, Math.max(80, innerHeight - camPad.t - Math.max(camPad.b, BAR)) / MAP.height);
+}
+function setZoom(z) { zoom = Math.max(minZoom, Math.min(2.5, z)); }
+
 function draw(t) {
+  const wasFit = zoom <= minZoom;
+  minZoom = fitZoom();
+  if (wasFit || zoom < minZoom) zoom = minZoom; // keep it all in view when the window or the panel at the top changes size
   const T = MAP.T, s = zoom * devicePixelRatio;
   const vw = canvas.width / s, vh = canvas.height / s;
-  if (moving) { camOff.x *= 0.9; camOff.y *= 0.9; } // drift back to following you once you move
+  if (moving) returning = true; else if (Maker.on) returning = false;
+  if (pan && pan.moved) lookFrom(pan.cx, pan.cy);
+  else if (returning) { // drift back to following you once you move
+    camOff.x *= 0.9; camOff.y *= 0.9;
+    if (Math.hypot(camOff.x, camOff.y) < 0.5) camOff.x = camOff.y = returning = 0;
+  }
   let cx = me.x + camOff.x - vw / 2, cy = me.y + camOff.y - vh / 2;
-  const pl = camPad.l / zoom, pt = camPad.t / zoom, pb = camPad.b / zoom;
+  const pl = camPad.l / zoom, pt = camPad.t / zoom, pb = camPad.b / zoom, bar = Math.max(camPad.b, BAR) / zoom;
   cx = vw - pl > MAP.width ? (MAP.width - vw - pl) / 2 : Math.max(-pl, Math.min(MAP.width - vw, cx));
-  cy = vh - pt - pb > MAP.height ? (MAP.height - vh - pt + pb) / 2 : Math.max(-pt, Math.min(MAP.height - vh + pb, cy));
+  cy = vh - pt - bar > MAP.height ? (MAP.height - vh - pt + bar) / 2 : Math.max(-pt, Math.min(MAP.height - vh + pb, cy));
 
   cam.x = cx; cam.y = cy;
+  document.body.classList.toggle('canpan', canPan());
+  const inView = me.x > cx + pl && me.x < cx + vw && me.y > cy + pt && me.y < cy + vh;
+  $('backBtn').hidden = inView || returning || Maker.on;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1d2030'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(s, 0, 0, s, -cx * s, -cy * s);
@@ -447,8 +467,8 @@ function stopShare() {
   renderShares();
 }
 
-$('zoomIn').onclick = () => (zoom = Math.min(2.5, zoom + 0.2));
-$('zoomOut').onclick = () => (zoom = Math.max(0.6, zoom - 0.2));
+$('zoomIn').onclick = () => setZoom(zoom * 1.25);
+$('zoomOut').onclick = () => setZoom(zoom / 1.25);
 $('leaveBtn').onclick = () => { stopShare(); peers.closeAll(); socket.disconnect(); location.reload(); };
 $('peopleBtn').onclick = () => { $('people').hidden = !$('people').hidden; renderPeople(); };
 
@@ -545,7 +565,7 @@ $('deskBtn').onclick = () => {
   const k = myDesk();
   if (k === undefined) return toast('Walk into a free desk and pick "Make this my desk"');
   const d = MAP.pods[k];
-  path = null;
+  path = null; camOff.x = camOff.y = 0;
   me.x = (d.x + d.w / 2) * MAP.T; me.y = (d.y + 2) * MAP.T; me.d = -Math.PI / 2;
 };
 
@@ -716,9 +736,46 @@ function copyLink(link, email) {
 // ---------- mouse-wheel / trackpad-pinch zoom ----------
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (pan && pan.moved) return;
+  returning = false;
   // Keep the spot under the cursor fixed while zooming.
   const wx = cam.x + e.clientX / zoom, wy = cam.y + e.clientY / zoom;
-  zoom = Math.max(0.6, Math.min(2.5, zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
+  setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
   camOff.x = wx - e.clientX / zoom + innerWidth / (2 * zoom) - me.x;
   camOff.y = wy - e.clientY / zoom + innerHeight / (2 * zoom) - me.y;
 }, { passive: false });
+
+// ---------- drag the map to look around ----------
+// Your ball stays where it is. Walking, or "Back to me", brings the view back.
+function lookFrom(x, y) { // puts this spot of the map in the top left corner
+  camOff.x = x + innerWidth / (2 * zoom) - me.x;
+  camOff.y = y + innerHeight / (2 * zoom) - me.y;
+}
+const canPan = () => innerWidth / zoom < MAP.width || (innerHeight - camPad.t) / zoom < MAP.height;
+let dragged = false; // the last press on the map was a drag, so it isn't a click
+canvas.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary) return;
+  dragged = false;
+  if (me && !Maker.on && !e.button && canPan()) pan = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!pan || !e.isPrimary) return;
+  if (!pan.moved) {
+    if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < 5) return;
+    Object.assign(pan, { moved: true, cx: cam.x, cy: cam.y });
+    dragged = true; returning = false;
+    canvas.setPointerCapture(e.pointerId); // keeps going over buttons and outside the window
+    document.body.classList.add('panning');
+    $('linkCard').hidden = true;
+  }
+  pan.cx -= (e.clientX - pan.x) / zoom; pan.cy -= (e.clientY - pan.y) / zoom;
+  pan.x = e.clientX; pan.y = e.clientY;
+});
+function endPan() {
+  if (pan && pan.moved) lookFrom(cam.x, cam.y); // where the view really is, if you pulled past the edge
+  pan = null;
+  document.body.classList.remove('panning');
+}
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (e.isPrimary) endPan(); });
+for (const n of ['click', 'dblclick']) addEventListener(n, (e) => { if (dragged && e.target === canvas) e.stopImmediatePropagation(); }, true);
+$('backBtn').onclick = () => (returning = true);
